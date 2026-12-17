@@ -259,3 +259,43 @@ Conf openssl (3.0.2-0ubuntu1.18 Ubuntu:22.04/jammy-security [amd64])
     assert_eq!(parsed_b[1].name, "bash");
     assert!(!parsed_b[1].is_security);
 }
+
+#[test]
+fn dev_node_stages_gpg_outside_world_writable_tmp_unlinks_temp_and_passes_dpkg_confold() {
+    let mut runner = MockRunner::default();
+    execute_sysadmin_command(&SysAdminCommand::InstallPack(PackId::DevNode), &mut runner)
+        .expect("dev-node install succeeds");
+
+    // Zero calls may read or write inside world-writable /tmp
+    for (prog, args, _) in &runner.calls {
+        for arg in args {
+            assert!(
+                !arg.starts_with("/tmp/"),
+                "Root helper must never stage GPG keys in sticky /tmp ({prog} {arg})"
+            );
+        }
+    }
+    assert!(
+        runner.has_call(
+            "rm",
+            &["-f", "/etc/apt/keyrings/.nodesource.asc.tmp"],
+        ),
+        "Temporary armored NodeSource GPG key must be unlinked after dearmoring"
+    );
+
+    // Every `apt-get install` invocation must carry --force-confdef and --force-confold
+    let install_calls: Vec<&Vec<String>> = runner
+        .calls
+        .iter()
+        .filter(|(p, a, _)| p == "apt-get" && a.first().map(|s| s.as_str()) == Some("install"))
+        .map(|(_, a, _)| a)
+        .collect();
+    assert!(install_calls.len() >= 2);
+    for argv in install_calls {
+        assert!(
+            argv.iter().any(|x| x == "Dpkg::Options::=--force-confdef")
+                && argv.iter().any(|x| x == "Dpkg::Options::=--force-confold"),
+            "apt-get install missing noninteractive conffile flags: {argv:?}"
+        );
+    }
+}

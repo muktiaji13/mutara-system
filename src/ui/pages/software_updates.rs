@@ -6,8 +6,9 @@
 // and Strictly Separated Developer Toolchains, Kali-Sec Packs & Waydroid Android (.apk) Tabs.
 
 use crate::system::software_updates::{
-    clamp_log_lines, read_persisted_os_mode, PackProbeState, SoftwareActionCompletion,
-    SoftwareActionRequest, SoftwareStateSnapshot, SoftwareUpdatesWorker,
+    clamp_log_lines, collect_fast_software_snapshot, AptCacheScanner, PackProbeState,
+    SoftwareActionCompletion, SoftwareActionRequest, SoftwareStateSnapshot, SoftwareUpdatesWorker,
+    SoftwareWorkerEvent,
 };
 use crate::ui::components::page_header::PageHeader;
 use crate::ui::components::status_badge::{BadgeTone, StatusBadge};
@@ -69,6 +70,8 @@ struct MutableState {
     active_tab: SoftwareSubTab,
     upgradable: Vec<UpgradablePackage>,
     packs: Vec<PackProbeState>,
+    apt_generation: u64,
+    apt_scan_in_flight: bool,
     job_in_flight: bool,
     headline: String,
     log_lines: VecDeque<String>,
@@ -76,7 +79,9 @@ struct MutableState {
 
 struct SoftwareUpdatesInner {
     worker: Rc<SoftwareUpdatesWorker>,
+    apt_scanner: AptCacheScanner,
     poll_active: Cell<bool>,
+    apt_poll_active: Cell<bool>,
     mode_buttons: [(OsEnvMode, gtk4::Button); 4],
     mode_summary_lbl: gtk4::Label,
     bt_badge: StatusBadge,
@@ -111,7 +116,10 @@ pub struct SoftwareUpdatesPage {
 impl SoftwareUpdatesPage {
     pub fn new(worker: Rc<SoftwareUpdatesWorker>) -> Self {
         let root = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
-        root.add_css_class("page-container");
+        root.set_margin_top(14);
+        root.set_margin_bottom(14);
+        root.set_margin_start(24);
+        root.set_margin_end(24);
         root.set_hexpand(true);
         root.set_vexpand(true);
 
@@ -120,6 +128,8 @@ impl SoftwareUpdatesPage {
             "On-demand OS modes, APT updates, modular developer toolchains, Kali-Sec packs, and Waydroid Android (.apk).",
         );
         root.append(header.widget());
+
+        let fast = collect_fast_software_snapshot();
 
         // 1. Top OS Environment Mode & Bluetooth On-Demand Bar
         let top_card = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
@@ -155,8 +165,7 @@ impl SoftwareUpdatesPage {
         top_row.append(&bt_toggle_btn);
         top_card.append(&top_row);
 
-        let init_mode = read_persisted_os_mode();
-        let mode_summary_lbl = gtk4::Label::new(Some(init_mode.summary()));
+        let mode_summary_lbl = gtk4::Label::new(Some(fast.active_mode.summary()));
         mode_summary_lbl.add_css_class("mono-xs-muted");
         mode_summary_lbl.set_halign(gtk4::Align::Fill);
         mode_summary_lbl.set_xalign(0.0);
@@ -371,7 +380,9 @@ impl SoftwareUpdatesPage {
 
         let inner = Rc::new(SoftwareUpdatesInner {
             worker,
+            apt_scanner: AptCacheScanner::new(),
             poll_active: Cell::new(false),
+            apt_poll_active: Cell::new(false),
             mode_buttons,
             mode_summary_lbl,
             bt_badge,
@@ -395,11 +406,13 @@ impl SoftwareUpdatesPage {
             log_buffer,
             apk_chooser_hold: RefCell::new(None),
             state: RefCell::new(MutableState {
-                active_mode: init_mode,
-                bluetooth_active: false,
+                active_mode: fast.active_mode,
+                bluetooth_active: fast.bluetooth_active,
                 active_tab: SoftwareSubTab::SystemUpdates,
                 upgradable: Vec::new(),
-                packs: Vec::new(),
+                packs: fast.packs,
+                apt_generation: 0,
+                apt_scan_in_flight: false,
                 job_in_flight: false,
                 headline: "Ready — click Scan Cached or Check Updates.".to_string(),
                 log_lines: VecDeque::new(),
@@ -407,6 +420,7 @@ impl SoftwareUpdatesPage {
         });
 
         wire_controls(&inner);
+        rebuild_apt_rows(&inner);
         sync_ui(&inner);
 
         Self { root, inner }
@@ -417,11 +431,15 @@ impl SoftwareUpdatesPage {
     }
 
     pub fn request_initial_scan(&self) {
-        dispatch_action(&self.inner, SoftwareActionRequest::ScanState, "Scanning cached APT packages & modular pack states…");
+        refresh_fast_state(&self.inner);
+        start_apt_cache_scan(&self.inner);
     }
 
     pub fn release_inactive_buffers(&self) {
-        let busy = self.inner.state.borrow().job_in_flight;
+        let busy = {
+            let st = self.inner.state.borrow();
+            st.job_in_flight || st.apt_scan_in_flight
+        };
         if busy {
             return;
         }
@@ -478,8 +496,15 @@ impl SoftwareUpdatesPage {
         self.inner.state.borrow().job_in_flight
     }
 
+    pub fn log_text_for_test(&self) -> String {
+        let start = self.inner.log_buffer.start_iter();
+        let end = self.inner.log_buffer.end_iter();
+        self.inner.log_buffer.text(&start, &end, false).to_string()
+    }
+
     pub fn trigger_scan_cached_updates_for_test(&self) {
-        dispatch_action(&self.inner, SoftwareActionRequest::ScanState, "Scanning cached APT package state…");
+        refresh_fast_state(&self.inner);
+        start_apt_cache_scan(&self.inner);
     }
 
     pub fn trigger_mode_for_test(&self, mode: OsEnvMode) {
@@ -515,7 +540,7 @@ fn build_pack_card(pack: PackId, default_action_label: &str) -> (gtk4::Box, Pack
 
     let top_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     let title_lbl = gtk4::Label::new(Some(pack.title()));
-    title_lbl.add_css_class("card-title");
+    title_lbl.add_css_class("title-sm");
     title_lbl.set_hexpand(true);
     title_lbl.set_halign(gtk4::Align::Start);
     title_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
@@ -599,11 +624,8 @@ fn wire_controls(inner: &Rc<SoftwareUpdatesInner>) {
         let wk = Rc::downgrade(inner);
         inner.apt_scan_btn.connect_clicked(move |_| {
             if let Some(rc) = wk.upgrade() {
-                dispatch_action(
-                    &rc,
-                    SoftwareActionRequest::ScanState,
-                    "Scanning cached APT package lists…",
-                );
+                refresh_fast_state(&rc);
+                start_apt_cache_scan(&rc);
             }
         });
     }
@@ -730,21 +752,159 @@ fn wire_controls(inner: &Rc<SoftwareUpdatesInner>) {
     }
 }
 
+fn refresh_fast_state(inner: &Rc<SoftwareUpdatesInner>) {
+    if inner.state.borrow().job_in_flight {
+        return;
+    }
+    let fast = collect_fast_software_snapshot();
+    {
+        let mut st = inner.state.borrow_mut();
+        st.active_mode = fast.active_mode;
+        st.bluetooth_active = fast.bluetooth_active;
+        st.packs = fast.packs;
+    }
+    sync_ui(inner);
+}
+
+fn start_apt_cache_scan(inner: &Rc<SoftwareUpdatesInner>) {
+    let generation = {
+        let st = inner.state.borrow();
+        if st.apt_scan_in_flight {
+            return;
+        }
+        st.apt_generation
+    };
+    if !inner.apt_scanner.start(generation) {
+        return;
+    }
+    {
+        let mut st = inner.state.borrow_mut();
+        st.apt_scan_in_flight = true;
+        if !st.job_in_flight {
+            st.headline = "Scanning cached APT package lists…".to_string();
+        }
+    }
+    sync_ui(inner);
+
+    if inner.apt_poll_active.get() {
+        return;
+    }
+    inner.apt_poll_active.set(true);
+    let wk = Rc::downgrade(inner);
+    glib::timeout_add_local(Duration::from_millis(40), move || {
+        let Some(rc) = wk.upgrade() else {
+            return glib::ControlFlow::Break;
+        };
+        if let Some((done_gen, pkgs)) = rc.apt_scanner.try_recv() {
+            rc.apt_poll_active.set(false);
+            let mut should_rebuild = false;
+            {
+                let mut st = rc.state.borrow_mut();
+                st.apt_scan_in_flight = false;
+                if st.apt_generation == done_gen {
+                    let count = pkgs.len();
+                    st.upgradable = pkgs;
+                    should_rebuild = true;
+                    if !st.job_in_flight {
+                        st.headline = if count == 0 {
+                            "Package cache is up to date.".to_string()
+                        } else {
+                            format!("{count} package update(s) available in cached APT lists.")
+                        };
+                    }
+                }
+            }
+            if should_rebuild {
+                rebuild_apt_rows(&rc);
+            }
+            sync_ui(&rc);
+            return glib::ControlFlow::Break;
+        }
+        if !rc.apt_scanner.is_scanning() {
+            if let Some((done_gen, pkgs)) = rc.apt_scanner.try_recv() {
+                rc.apt_poll_active.set(false);
+                let mut should_rebuild = false;
+                {
+                    let mut st = rc.state.borrow_mut();
+                    st.apt_scan_in_flight = false;
+                    if st.apt_generation == done_gen {
+                        let count = pkgs.len();
+                        st.upgradable = pkgs;
+                        should_rebuild = true;
+                        if !st.job_in_flight {
+                            st.headline = if count == 0 {
+                                "Package cache is up to date.".to_string()
+                            } else {
+                                format!("{count} package update(s) available in cached APT lists.")
+                            };
+                        }
+                    }
+                }
+                if should_rebuild {
+                    rebuild_apt_rows(&rc);
+                }
+                sync_ui(&rc);
+                return glib::ControlFlow::Break;
+            }
+            rc.apt_poll_active.set(false);
+            rc.state.borrow_mut().apt_scan_in_flight = false;
+            sync_ui(&rc);
+            return glib::ControlFlow::Break;
+        }
+        glib::ControlFlow::Continue
+    });
+}
+
+fn drain_worker_events(inner: &Rc<SoftwareUpdatesInner>) -> Option<SoftwareActionCompletion> {
+    let mut completed = None;
+    while let Some(ev) = inner.worker.try_recv() {
+        match ev {
+            SoftwareWorkerEvent::LogLine(line) => {
+                let rendered = {
+                    let mut st = inner.state.borrow_mut();
+                    clamp_log_lines(&mut st.log_lines, &line)
+                };
+                inner.log_buffer.set_text(&rendered);
+            }
+            SoftwareWorkerEvent::Completed(done) => {
+                completed = Some(done);
+            }
+        }
+    }
+    completed
+}
+
 fn dispatch_action(
     inner: &Rc<SoftwareUpdatesInner>,
     req: SoftwareActionRequest,
     status_msg: &str,
 ) {
     let show_log = !matches!(req, SoftwareActionRequest::ScanState);
+    let touches_apt = matches!(
+        req,
+        SoftwareActionRequest::ScanState
+            | SoftwareActionRequest::RefreshAptAndScan
+            | SoftwareActionRequest::UpgradeAllApt
+    );
     if !inner.worker.dispatch(req) {
         return;
     }
-    {
+    let seeded_log = {
         let mut st = inner.state.borrow_mut();
         st.job_in_flight = true;
         st.headline = status_msg.to_string();
-    }
-    if show_log {
+        if touches_apt {
+            st.apt_generation = st.apt_generation.wrapping_add(1);
+        }
+        if show_log {
+            st.log_lines.clear();
+            Some(clamp_log_lines(&mut st.log_lines, status_msg))
+        } else {
+            None
+        }
+    };
+    if let Some(seeded) = seeded_log {
+        inner.log_buffer.set_text(&seeded);
         inner.log_status_lbl.set_text(status_msg);
         inner.log_card.set_visible(true);
     }
@@ -759,12 +919,17 @@ fn dispatch_action(
         let Some(rc) = wk.upgrade() else {
             return glib::ControlFlow::Break;
         };
-        if let Some(done) = rc.worker.try_recv() {
+        if let Some(done) = drain_worker_events(&rc) {
             rc.poll_active.set(false);
             apply_completion(&rc, done);
             return glib::ControlFlow::Break;
         }
         if !rc.worker.is_busy() {
+            if let Some(done) = drain_worker_events(&rc) {
+                rc.poll_active.set(false);
+                apply_completion(&rc, done);
+                return glib::ControlFlow::Break;
+            }
             rc.poll_active.set(false);
             rc.state.borrow_mut().job_in_flight = false;
             sync_ui(&rc);
@@ -782,19 +947,19 @@ fn apply_completion(inner: &Rc<SoftwareUpdatesInner>, done: SoftwareActionComple
         packs,
     } = done.snapshot;
 
+    let mut upgradable_changed = false;
     let rendered_log = {
         let mut st = inner.state.borrow_mut();
         st.active_mode = active_mode;
         st.bluetooth_active = bluetooth_active;
-        st.upgradable = upgradable;
+        if let Some(pkgs) = upgradable {
+            st.upgradable = pkgs;
+            upgradable_changed = true;
+        }
         st.packs = packs;
         st.job_in_flight = false;
         st.headline = done.headline.clone();
-        if done.log_output.trim().is_empty() {
-            clamp_log_lines(&mut st.log_lines, &done.headline)
-        } else {
-            clamp_log_lines(&mut st.log_lines, &done.log_output)
-        }
+        clamp_log_lines(&mut st.log_lines, &done.headline)
     };
 
     inner.log_buffer.set_text(&rendered_log);
@@ -802,7 +967,9 @@ fn apply_completion(inner: &Rc<SoftwareUpdatesInner>, done: SoftwareActionComple
     if done.open_log_drawer {
         inner.log_card.set_visible(true);
     }
-    rebuild_apt_rows(inner);
+    if upgradable_changed {
+        rebuild_apt_rows(inner);
+    }
     sync_ui(inner);
 }
 
@@ -873,7 +1040,17 @@ fn set_active_cls(btn: &gtk4::Button, active: bool) {
 }
 
 fn sync_ui(inner: &SoftwareUpdatesInner) {
-    let (active_mode, bt_on, active_tab, upg_count, sec_count, busy, headline, packs) = {
+    let (
+        active_mode,
+        bt_on,
+        active_tab,
+        upg_count,
+        sec_count,
+        busy,
+        apt_scanning,
+        headline,
+        packs,
+    ) = {
         let st = inner.state.borrow();
         let sec = st.upgradable.iter().filter(|p| p.is_security).count();
         (
@@ -883,6 +1060,7 @@ fn sync_ui(inner: &SoftwareUpdatesInner) {
             st.upgradable.len(),
             sec,
             st.job_in_flight,
+            st.apt_scan_in_flight,
             st.headline.clone(),
             st.packs.clone(),
         )
@@ -908,8 +1086,13 @@ fn sync_ui(inner: &SoftwareUpdatesInner) {
     }
     inner.tab_stack.set_visible_child_name(active_tab.stack_name());
 
+    let apt_busy = busy || apt_scanning;
     if busy {
         inner.apt_status_badge.set_state(BadgeTone::Info, "Working…");
+    } else if apt_scanning {
+        inner
+            .apt_status_badge
+            .set_state(BadgeTone::Info, "Scanning…");
     } else if upg_count == 0 {
         inner
             .apt_status_badge
@@ -924,9 +1107,9 @@ fn sync_ui(inner: &SoftwareUpdatesInner) {
             .set_state(BadgeTone::Info, &format!("{upg_count} Updates"));
     }
     inner.apt_summary_lbl.set_text(&headline);
-    inner.apt_scan_btn.set_sensitive(!busy);
-    inner.apt_refresh_btn.set_sensitive(!busy);
-    inner.apt_upgrade_btn.set_sensitive(!busy && upg_count > 0);
+    inner.apt_scan_btn.set_sensitive(!apt_busy);
+    inner.apt_refresh_btn.set_sensitive(!apt_busy);
+    inner.apt_upgrade_btn.set_sensitive(!apt_busy && upg_count > 0);
     inner.log_close_btn.set_sensitive(!busy);
 
     let mut android_installed = false;

@@ -3491,11 +3491,13 @@ fn verify_software_updates_page_tabs_modes_bluetooth_and_900x600_fit() {
     let mock_helper = sb.join("mock-sysadmin-helper");
     fs::write(
         &mock_helper,
-        "#!/bin/sh\nif [ \"${MUTARA_MOCK_PKEXEC_126:-0}\" = \"1\" ]; then\n  echo 'Request dismissed' >&2\n  exit 126\nfi\necho \"Helper executed: $*\"\nexit 0\n",
+        "#!/bin/sh\nif [ \"${MUTARA_MOCK_PKEXEC_126:-0}\" = \"1\" ]; then\n  echo 'Request dismissed' >&2\n  exit 126\nfi\nif [ \"${MUTARA_MOCK_STREAM_TEST:-0}\" = \"1\" ]; then\n  echo 'STREAM_LINE_1'\n  sleep 0.16\n  echo 'STREAM_LINE_2'\n  exit 0\nfi\necho \"Helper executed: $*\"\nexit 0\n",
     )
     .unwrap();
     fs::set_permissions(&mock_helper, fs::Permissions::from_mode(0o755)).unwrap();
 
+    let fake_waydroid_cfg = sb.join("waydroid.cfg");
+    std::env::set_var("MUTARA_WAYDROID_CFG_PATH", &fake_waydroid_cfg);
     std::env::set_var("MUTARA_ACTIVE_PROFILE_FILE", &prof_file);
     std::env::set_var("MUTARA_BLUETOOTH_BIN", &mock_bt);
     std::env::set_var("MUTARA_PROFILE_BIN", &mock_prof);
@@ -3543,6 +3545,12 @@ fn verify_software_updates_page_tabs_modes_bluetooth_and_900x600_fit() {
         !page.is_bluetooth_active_for_test(),
         "Bluetooth must default to Off (zero-autostart rule)"
     );
+    // Review Fix: Standard Control Center page margins (14px top/bottom, 24px start/end) & no undefined CSS class
+    assert_eq!(page.widget().margin_start(), 24);
+    assert_eq!(page.widget().margin_end(), 24);
+    assert_eq!(page.widget().margin_top(), 14);
+    assert_eq!(page.widget().margin_bottom(), 14);
+    assert!(!page.widget().has_css_class("page-container"));
     assert!(
         win_900.width() <= 900 && win_900.height() <= 600,
         "Software & Updates + 11-route sidebar must fit cleanly in 900x600 without overflow (got {}x{})",
@@ -3575,6 +3583,9 @@ fn verify_software_updates_page_tabs_modes_bluetooth_and_900x600_fit() {
     );
 
     // Turn Bluetooth ON explicitly, then activate RAM Saver -> Bluetooth automatically turns OFF!
+    // Review Fix: Mutate apt_sim_file to 0 packages BEFORE Bluetooth/Mode toggles to prove non-APT
+    // actions do NOT re-run `apt-get -s upgrade` (preserving cached upgradable_count == 2)!
+    fs::write(&apt_sim_file, "").unwrap();
     page.trigger_bluetooth_for_test(true);
     let bt_on_deadline = Instant::now() + Duration::from_secs(2);
     while !page.is_bluetooth_active_for_test() && Instant::now() < bt_on_deadline {
@@ -3582,6 +3593,11 @@ fn verify_software_updates_page_tabs_modes_bluetooth_and_900x600_fit() {
         std::thread::sleep(Duration::from_millis(20));
     }
     assert!(page.is_bluetooth_active_for_test());
+    assert_eq!(
+        page.upgradable_count_for_test(),
+        2,
+        "Toggling Bluetooth must NOT re-run slow apt-get -s upgrade"
+    );
 
     page.trigger_mode_for_test(OsEnvMode::RamSaver);
     let rs_deadline = Instant::now() + Duration::from_secs(2);
@@ -3622,6 +3638,80 @@ fn verify_software_updates_page_tabs_modes_bluetooth_and_900x600_fit() {
         "Dismissed Polkit action must release job_in_flight cleanly"
     );
 
+    // Review Fix: Live off-thread line-by-line streaming into Execution Log BEFORE child exits
+    std::env::remove_var("MUTARA_MOCK_PKEXEC_126");
+    std::env::set_var("MUTARA_MOCK_STREAM_TEST", "1");
+    page.trigger_install_pack_for_test(PackId::SecRecon);
+    let mut saw_mid_stream = false;
+    let stream_deadline = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < stream_deadline {
+        while ctx.iteration(false) {}
+        let cur_log = page.log_text_for_test();
+        if page.is_job_in_flight_for_test()
+            && cur_log.contains("STREAM_LINE_1")
+            && !cur_log.contains("STREAM_LINE_2")
+        {
+            saw_mid_stream = true;
+        }
+        if !page.is_job_in_flight_for_test() && cur_log.contains("STREAM_LINE_2") {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(15));
+    }
+    assert!(
+        saw_mid_stream,
+        "Execution Log must stream child stdout lines live while job is still in flight"
+    );
+    assert!(page.log_text_for_test().contains("STREAM_LINE_2"));
+
+    // Review Fix: SoftwareUpdatesWorker must enqueue Completed BEFORE clearing busy flag (0 sleep needed)
+    {
+        use mutara_control_center::system::software_updates::{
+            SoftwareActionRequest, SoftwareUpdatesWorker, SoftwareWorkerEvent,
+        };
+        let direct_worker = SoftwareUpdatesWorker::new();
+        assert!(direct_worker.dispatch(SoftwareActionRequest::SetBluetooth(false)));
+        while direct_worker.is_busy() {
+            std::hint::spin_loop();
+        }
+        let mut saw_completed = false;
+        while let Some(ev) = direct_worker.try_recv() {
+            if matches!(ev, SoftwareWorkerEvent::Completed(_)) {
+                saw_completed = true;
+            }
+        }
+        assert!(
+            saw_completed,
+            "Completed event must already be queued in events_rx the instant is_busy() becomes false"
+        );
+    }
+
+    // Review Fix: PackId::AndroidWaydroid requires waydroid.cfg in addition to waydroid + cage binaries
+    for tool in ["waydroid", "cage", "lxc-info"] {
+        let p = probe_bin.join(tool);
+        fs::write(&p, "#!/bin/sh\nexit 0\n").unwrap();
+        fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    assert!(
+        !mutara_control_center::system::software_updates::probe_all_packs()
+            .into_iter()
+            .find(|p| p.id == PackId::AndroidWaydroid)
+            .unwrap()
+            .fully_installed,
+        "AndroidWaydroid must NOT report fully_installed when waydroid.cfg is missing"
+    );
+    fs::write(&fake_waydroid_cfg, "[waydroid]\narch = x86_64\n").unwrap();
+    assert!(
+        mutara_control_center::system::software_updates::probe_all_packs()
+            .into_iter()
+            .find(|p| p.id == PackId::AndroidWaydroid)
+            .unwrap()
+            .fully_installed,
+        "AndroidWaydroid must report fully_installed once binaries + waydroid.cfg exist"
+    );
+
+    std::env::remove_var("MUTARA_MOCK_STREAM_TEST");
+    std::env::remove_var("MUTARA_WAYDROID_CFG_PATH");
     std::env::remove_var("MUTARA_MOCK_PKEXEC_126");
     std::env::remove_var("MUTARA_ACTIVE_PROFILE_FILE");
     std::env::remove_var("MUTARA_BLUETOOTH_BIN");

@@ -11,8 +11,9 @@ use mutara_tuner::sysadmin::{
 };
 use std::collections::VecDeque;
 use std::fs;
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
@@ -21,6 +22,7 @@ const DEFAULT_PROFILE_BIN: &str = "/usr/local/bin/mutara-profile";
 const DEFAULT_BLUETOOTH_BIN: &str = "/usr/local/bin/mutara-bluetooth";
 const DEFAULT_ANDROID_BIN: &str = "/usr/local/bin/mutara-android";
 const DEFAULT_SYSADMIN_HELPER_BIN: &str = "/usr/libexec/mutara-sysadmin-helper";
+const DEFAULT_WAYDROID_CFG_PATH: &str = "/var/lib/waydroid/waydroid.cfg";
 
 pub const MAX_LOG_LINES: usize = 256;
 
@@ -37,7 +39,7 @@ pub struct PackProbeState {
 pub struct SoftwareStateSnapshot {
     pub active_mode: OsEnvMode,
     pub bluetooth_active: bool,
-    pub upgradable: Vec<UpgradablePackage>,
+    pub upgradable: Option<Vec<UpgradablePackage>>,
     pub packs: Vec<PackProbeState>,
 }
 
@@ -60,6 +62,12 @@ pub struct SoftwareActionCompletion {
     pub headline: String,
     pub log_output: String,
     pub open_log_drawer: bool,
+}
+
+#[derive(Debug, Clone)]
+pub enum SoftwareWorkerEvent {
+    LogLine(String),
+    Completed(SoftwareActionCompletion),
 }
 
 pub fn resolve_active_profile_file() -> Option<PathBuf> {
@@ -104,6 +112,9 @@ pub fn probe_bluetooth_active() -> bool {
                 || txt.trim().eq_ignore_ascii_case("active");
         }
     }
+    if std::env::var_os("MUTARA_PROBE_PATH_DIR").is_some() {
+        return false;
+    }
     Command::new("systemctl")
         .args(["is-active", "--quiet", "bluetooth.service"])
         .status()
@@ -141,6 +152,19 @@ fn binary_exists_in_dirs(bin_name: &str, dirs: &[PathBuf]) -> bool {
     dirs.iter().any(|d| d.join(bin_name).is_file())
 }
 
+fn waydroid_cfg_exists() -> bool {
+    if let Ok(raw) = std::env::var("MUTARA_WAYDROID_CFG_PATH") {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() {
+            return Path::new(trimmed).is_file();
+        }
+    }
+    if std::env::var_os("MUTARA_PROBE_PATH_DIR").is_some() {
+        return true;
+    }
+    Path::new(DEFAULT_WAYDROID_CFG_PATH).is_file()
+}
+
 fn probe_android_running() -> bool {
     let android_bin = resolve_bin_override("MUTARA_ANDROID_BIN", DEFAULT_ANDROID_BIN);
     if Path::new(&android_bin).is_file() {
@@ -170,7 +194,12 @@ pub fn probe_all_packs() -> Vec<PackProbeState> {
             .iter()
             .filter(|b| binary_exists_in_dirs(b, &dirs))
             .count();
-        let fully_installed = total_count > 0 && installed_count == total_count;
+        let base_installed = total_count > 0 && installed_count == total_count;
+        let fully_installed = if id == PackId::AndroidWaydroid {
+            base_installed && waydroid_cfg_exists()
+        } else {
+            base_installed
+        };
         let android_running = if id == PackId::AndroidWaydroid && fully_installed {
             probe_android_running()
         } else {
@@ -209,57 +238,154 @@ pub fn collect_cached_apt_upgrades() -> Vec<UpgradablePackage> {
     }
 }
 
-pub fn collect_software_snapshot() -> SoftwareStateSnapshot {
+pub fn collect_fast_software_snapshot() -> SoftwareStateSnapshot {
     SoftwareStateSnapshot {
         active_mode: read_persisted_os_mode(),
         bluetooth_active: probe_bluetooth_active(),
-        upgradable: collect_cached_apt_upgrades(),
+        upgradable: None,
         packs: probe_all_packs(),
     }
 }
 
-fn run_external_command(program: &str, args: &[&str]) -> (i32, String) {
-    match Command::new(program)
-        .args(args)
-        .env("LC_ALL", "C.UTF-8")
-        .output()
-    {
-        Ok(out) => {
-            let code = out.status.code().unwrap_or(1);
-            let mut combined = String::from_utf8_lossy(&out.stdout).into_owned();
-            if !out.stderr.is_empty() {
-                if !combined.is_empty() && !combined.ends_with('\n') {
-                    combined.push('\n');
-                }
-                combined.push_str(&String::from_utf8_lossy(&out.stderr));
-            }
-            (code, combined)
-        }
-        Err(err) => (
-            127,
-            format!("Unable to execute {}: {}", sanitize_display_text(program), err),
-        ),
+pub fn collect_software_snapshot() -> SoftwareStateSnapshot {
+    SoftwareStateSnapshot {
+        active_mode: read_persisted_os_mode(),
+        bluetooth_active: probe_bluetooth_active(),
+        upgradable: Some(collect_cached_apt_upgrades()),
+        packs: probe_all_packs(),
     }
 }
 
-fn run_privileged_helper(args: &[&str]) -> (i32, String) {
+fn emit_log_lines(tx: &mpsc::Sender<SoftwareWorkerEvent>, text: &str) {
+    for line in text.lines() {
+        let clean = sanitize_display_text(line);
+        if !clean.is_empty() {
+            let _ = tx.send(SoftwareWorkerEvent::LogLine(clean));
+        }
+    }
+}
+
+fn push_bounded_tail(buf: &mut VecDeque<String>, line: String) {
+    if buf.len() >= MAX_LOG_LINES {
+        buf.pop_front();
+    }
+    buf.push_back(line);
+}
+
+fn join_deque_lines(lines: &VecDeque<String>) -> String {
+    let mut out = String::new();
+    for (idx, line) in lines.iter().enumerate() {
+        if idx > 0 {
+            out.push('\n');
+        }
+        out.push_str(line);
+    }
+    out
+}
+
+fn run_external_command_streaming(
+    program: &str,
+    args: &[&str],
+    tx: &mpsc::Sender<SoftwareWorkerEvent>,
+) -> (i32, String) {
+    let mut child = match Command::new(program)
+        .args(args)
+        .env("LC_ALL", "C.UTF-8")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+    {
+        Ok(c) => c,
+        Err(err) => {
+            let msg = format!(
+                "Unable to execute {}: {}",
+                sanitize_display_text(program),
+                err
+            );
+            emit_log_lines(tx, &msg);
+            return (127, msg);
+        }
+    };
+
+    let stdout_pipe = child.stdout.take();
+    let stderr_pipe = child.stderr.take();
+    let tx_out = tx.clone();
+    let tx_err = tx.clone();
+
+    let out_handle = thread::spawn(move || {
+        let mut tail = VecDeque::with_capacity(64);
+        if let Some(pipe) = stdout_pipe {
+            let reader = BufReader::new(pipe);
+            for line_res in reader.lines() {
+                match line_res {
+                    Ok(line) => {
+                        let clean = sanitize_display_text(&line);
+                        if !clean.is_empty() {
+                            let _ = tx_out.send(SoftwareWorkerEvent::LogLine(clean.clone()));
+                            push_bounded_tail(&mut tail, clean);
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+        }
+        tail
+    });
+
+    let err_handle = thread::spawn(move || {
+        let mut tail = VecDeque::with_capacity(64);
+        if let Some(pipe) = stderr_pipe {
+            let reader = BufReader::new(pipe);
+            for line_res in reader.lines() {
+                match line_res {
+                    Ok(line) => {
+                        let clean = sanitize_display_text(&line);
+                        if !clean.is_empty() {
+                            let _ = tx_err.send(SoftwareWorkerEvent::LogLine(clean.clone()));
+                            push_bounded_tail(&mut tail, clean);
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+        }
+        tail
+    });
+
+    let code = child
+        .wait()
+        .ok()
+        .and_then(|st| st.code())
+        .unwrap_or(1);
+    let mut merged = out_handle.join().unwrap_or_default();
+    let err_tail = err_handle.join().unwrap_or_default();
+    for line in err_tail {
+        push_bounded_tail(&mut merged, line);
+    }
+    (code, join_deque_lines(&merged))
+}
+
+fn run_privileged_helper_streaming(
+    args: &[&str],
+    tx: &mpsc::Sender<SoftwareWorkerEvent>,
+) -> (i32, String) {
     let (use_pkexec, helper_bin) = resolve_sysadmin_helper();
     if !Path::new(&helper_bin).is_file() {
-        return (
-            127,
-            format!(
-                "SysAdmin helper unavailable at {} (available on live MutaraOS).",
-                sanitize_display_text(&helper_bin)
-            ),
+        let msg = format!(
+            "SysAdmin helper unavailable at {} (available on live MutaraOS).",
+            sanitize_display_text(&helper_bin)
         );
+        emit_log_lines(tx, &msg);
+        return (127, msg);
     }
     if use_pkexec {
         let mut pk_args = Vec::with_capacity(1 + args.len());
         pk_args.push(helper_bin.as_str());
         pk_args.extend_from_slice(args);
-        run_external_command("pkexec", &pk_args)
+        run_external_command_streaming("pkexec", &pk_args, tx)
     } else {
-        run_external_command(&helper_bin, args)
+        run_external_command_streaming(&helper_bin, args, tx)
     }
 }
 
@@ -274,21 +400,21 @@ pub fn clamp_log_lines(existing: &mut VecDeque<String>, incoming: &str) -> Strin
         }
         existing.push_back(clean);
     }
-    let mut out = String::new();
-    for (idx, l) in existing.iter().enumerate() {
-        if idx > 0 {
-            out.push('\n');
-        }
-        out.push_str(l);
-    }
-    out
+    join_deque_lines(existing)
 }
 
-fn execute_request_blocking(req: SoftwareActionRequest) -> SoftwareActionCompletion {
+fn execute_request_blocking(
+    req: SoftwareActionRequest,
+    tx: &mpsc::Sender<SoftwareWorkerEvent>,
+) -> SoftwareActionCompletion {
     match req {
         SoftwareActionRequest::ScanState => {
             let snap = collect_software_snapshot();
-            let count = snap.upgradable.len();
+            let count = snap
+                .upgradable
+                .as_ref()
+                .map(|u| u.len())
+                .unwrap_or(0);
             let headline = if count == 0 {
                 "Package cache is up to date.".to_string()
             } else {
@@ -305,7 +431,7 @@ fn execute_request_blocking(req: SoftwareActionRequest) -> SoftwareActionComplet
         SoftwareActionRequest::ApplyMode(mode) => {
             let prof_bin = resolve_bin_override("MUTARA_PROFILE_BIN", DEFAULT_PROFILE_BIN);
             let (code, out) = if Path::new(&prof_bin).is_file() {
-                run_external_command(&prof_bin, &["apply", mode.slug()])
+                run_external_command_streaming(&prof_bin, &["apply", mode.slug()], tx)
             } else {
                 if let Some(pfile) = resolve_active_profile_file() {
                     if let Some(parent) = pfile.parent() {
@@ -313,16 +439,15 @@ fn execute_request_blocking(req: SoftwareActionRequest) -> SoftwareActionComplet
                     }
                     let _ = fs::write(&pfile, format!("{}\n", mode.slug()));
                 }
-                (
-                    0,
-                    format!(
-                        "Saved '{}' environment mode ({}).",
-                        mode.label(),
-                        sanitize_display_text(&prof_bin)
-                    ),
-                )
+                let msg = format!(
+                    "Saved '{}' environment mode ({}).",
+                    mode.label(),
+                    sanitize_display_text(&prof_bin)
+                );
+                emit_log_lines(tx, &msg);
+                (0, msg)
             };
-            let snap = collect_software_snapshot();
+            let snap = collect_fast_software_snapshot();
             let ok = code == 0;
             let headline = if ok {
                 format!("Active OS mode: {} — {}", mode.label(), mode.summary())
@@ -346,11 +471,11 @@ fn execute_request_blocking(req: SoftwareActionRequest) -> SoftwareActionComplet
             let bt_bin = resolve_bin_override("MUTARA_BLUETOOTH_BIN", DEFAULT_BLUETOOTH_BIN);
             let arg = if enable { "on" } else { "off" };
             let (code, out) = if Path::new(&bt_bin).is_file() {
-                run_external_command(&bt_bin, &[arg])
+                run_external_command_streaming(&bt_bin, &[arg], tx)
             } else {
-                run_privileged_helper(&["bluetooth", arg])
+                run_privileged_helper_streaming(&["bluetooth", arg], tx)
             };
-            let snap = collect_software_snapshot();
+            let snap = collect_fast_software_snapshot();
             let headline = if code == 0 {
                 if enable {
                     "Bluetooth service activated on demand.".to_string()
@@ -371,9 +496,13 @@ fn execute_request_blocking(req: SoftwareActionRequest) -> SoftwareActionComplet
             }
         }
         SoftwareActionRequest::RefreshAptAndScan => {
-            let (code, out) = run_privileged_helper(&["apt-refresh"]);
+            let (code, out) = run_privileged_helper_streaming(&["apt-refresh"], tx);
             let snap = collect_software_snapshot();
-            let count = snap.upgradable.len();
+            let count = snap
+                .upgradable
+                .as_ref()
+                .map(|u| u.len())
+                .unwrap_or(0);
             let headline = if code == 0 {
                 if count == 0 {
                     "APT repositories refreshed — all packages are up to date.".to_string()
@@ -394,7 +523,7 @@ fn execute_request_blocking(req: SoftwareActionRequest) -> SoftwareActionComplet
             }
         }
         SoftwareActionRequest::UpgradeAllApt => {
-            let (code, out) = run_privileged_helper(&["apt-upgrade"]);
+            let (code, out) = run_privileged_helper_streaming(&["apt-upgrade"], tx);
             let snap = collect_software_snapshot();
             let headline = if code == 0 {
                 "System package upgrade completed cleanly.".to_string()
@@ -413,7 +542,7 @@ fn execute_request_blocking(req: SoftwareActionRequest) -> SoftwareActionComplet
         }
         SoftwareActionRequest::InstallPack(pack) => {
             let (code, out) = if pack.requires_root_helper() {
-                run_privileged_helper(&["install-pack", pack.slug()])
+                run_privileged_helper_streaming(&["install-pack", pack.slug()], tx)
             } else {
                 let prof_bin = resolve_bin_override("MUTARA_PROFILE_BIN", DEFAULT_PROFILE_BIN);
                 let install_slug = match pack {
@@ -421,22 +550,24 @@ fn execute_request_blocking(req: SoftwareActionRequest) -> SoftwareActionComplet
                     _ => pack.slug(),
                 };
                 if Path::new(&prof_bin).is_file() {
-                    run_external_command(&prof_bin, &["install", install_slug])
+                    run_external_command_streaming(&prof_bin, &["install", install_slug], tx)
                 } else {
-                    (
-                        127,
-                        format!(
-                            "mutara-profile unavailable at {} (available on live MutaraOS).",
-                            sanitize_display_text(&prof_bin)
-                        ),
-                    )
+                    let msg = format!(
+                        "mutara-profile unavailable at {} (available on live MutaraOS).",
+                        sanitize_display_text(&prof_bin)
+                    );
+                    emit_log_lines(tx, &msg);
+                    (127, msg)
                 }
             };
-            let snap = collect_software_snapshot();
+            let snap = collect_fast_software_snapshot();
             let headline = if code == 0 {
                 format!("Installed '{}' successfully.", pack.title())
             } else if code == 126 {
-                format!("Authentication dismissed — '{}' was not installed.", pack.title())
+                format!(
+                    "Authentication dismissed — '{}' was not installed.",
+                    pack.title()
+                )
             } else {
                 format!("Installation of '{}' returned exit {code}.", pack.title())
             };
@@ -453,27 +584,33 @@ fn execute_request_blocking(req: SoftwareActionRequest) -> SoftwareActionComplet
             let (code, out) = if launch {
                 if Path::new(&android_bin).is_file() {
                     match Command::new(&android_bin).arg("launch").spawn() {
-                        Ok(_) => (
-                            0,
-                            "Launching Waydroid Android window inside Cage X11 kiosk…".to_string(),
-                        ),
-                        Err(e) => (1, format!("Failed launching mutara-android: {e}")),
+                        Ok(_) => {
+                            let msg =
+                                "Launching Waydroid Android window inside Cage X11 kiosk…"
+                                    .to_string();
+                            emit_log_lines(tx, &msg);
+                            (0, msg)
+                        }
+                        Err(e) => {
+                            let msg = format!("Failed launching mutara-android: {e}");
+                            emit_log_lines(tx, &msg);
+                            (1, msg)
+                        }
                     }
                 } else {
-                    (
-                        127,
-                        format!(
-                            "mutara-android unavailable at {}.",
-                            sanitize_display_text(&android_bin)
-                        ),
-                    )
+                    let msg = format!(
+                        "mutara-android unavailable at {}.",
+                        sanitize_display_text(&android_bin)
+                    );
+                    emit_log_lines(tx, &msg);
+                    (127, msg)
                 }
             } else if Path::new(&android_bin).is_file() {
-                run_external_command(&android_bin, &["stop"])
+                run_external_command_streaming(&android_bin, &["stop"], tx)
             } else {
-                run_privileged_helper(&["android", "stop"])
+                run_privileged_helper_streaming(&["android", "stop"], tx)
             };
-            let snap = collect_software_snapshot();
+            let snap = collect_fast_software_snapshot();
             let headline = if code == 0 {
                 if launch {
                     "Waydroid + Cage X11 Android window launched.".to_string()
@@ -495,17 +632,16 @@ fn execute_request_blocking(req: SoftwareActionRequest) -> SoftwareActionComplet
             let android_bin = resolve_bin_override("MUTARA_ANDROID_BIN", DEFAULT_ANDROID_BIN);
             let apk_str = apk_path.to_string_lossy().into_owned();
             let (code, out) = if Path::new(&android_bin).is_file() {
-                run_external_command(&android_bin, &["install-apk", &apk_str])
+                run_external_command_streaming(&android_bin, &["install-apk", &apk_str], tx)
             } else {
-                (
-                    127,
-                    format!(
-                        "mutara-android unavailable at {} — install Android Subsystem first.",
-                        sanitize_display_text(&android_bin)
-                    ),
-                )
+                let msg = format!(
+                    "mutara-android unavailable at {} — install Android Subsystem first.",
+                    sanitize_display_text(&android_bin)
+                );
+                emit_log_lines(tx, &msg);
+                (127, msg)
             };
-            let snap = collect_software_snapshot();
+            let snap = collect_fast_software_snapshot();
             let fname = apk_path
                 .file_name()
                 .map(|n| sanitize_display_text(&n.to_string_lossy()))
@@ -526,10 +662,69 @@ fn execute_request_blocking(req: SoftwareActionRequest) -> SoftwareActionComplet
     }
 }
 
+pub struct AptCacheScanner {
+    scanning: Arc<AtomicBool>,
+    rx: Mutex<mpsc::Receiver<(u64, Vec<UpgradablePackage>)>>,
+    tx: mpsc::Sender<(u64, Vec<UpgradablePackage>)>,
+}
+
+impl AptCacheScanner {
+    pub fn new() -> Self {
+        let (tx, rx) = mpsc::channel();
+        Self {
+            scanning: Arc::new(AtomicBool::new(false)),
+            rx: Mutex::new(rx),
+            tx,
+        }
+    }
+
+    pub fn is_scanning(&self) -> bool {
+        self.scanning.load(Ordering::SeqCst)
+    }
+
+    pub fn start(&self, generation: u64) -> bool {
+        if self
+            .scanning
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
+            return false;
+        }
+        let tx = self.tx.clone();
+        let flag = Arc::clone(&self.scanning);
+        let spawned = thread::Builder::new()
+            .name("mutara-aptscan".to_string())
+            .spawn(move || {
+                let pkgs = collect_cached_apt_upgrades();
+                let _ = tx.send((generation, pkgs));
+                flag.store(false, Ordering::SeqCst);
+            });
+        if spawned.is_err() {
+            self.scanning.store(false, Ordering::SeqCst);
+            return false;
+        }
+        true
+    }
+
+    pub fn try_recv(&self) -> Option<(u64, Vec<UpgradablePackage>)> {
+        let guard = match self.rx.lock() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        guard.try_recv().ok()
+    }
+}
+
+impl Default for AptCacheScanner {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 pub struct SoftwareUpdatesWorker {
     busy: Arc<AtomicBool>,
-    events_rx: Mutex<mpsc::Receiver<SoftwareActionCompletion>>,
-    events_tx: mpsc::Sender<SoftwareActionCompletion>,
+    events_rx: Mutex<mpsc::Receiver<SoftwareWorkerEvent>>,
+    events_tx: mpsc::Sender<SoftwareWorkerEvent>,
 }
 
 impl SoftwareUpdatesWorker {
@@ -559,9 +754,9 @@ impl SoftwareUpdatesWorker {
         let spawned = thread::Builder::new()
             .name("mutara-swupd".to_string())
             .spawn(move || {
-                let result = execute_request_blocking(req);
+                let result = execute_request_blocking(req, &tx);
+                let _ = tx.send(SoftwareWorkerEvent::Completed(result));
                 busy_flag.store(false, Ordering::SeqCst);
-                let _ = tx.send(result);
             });
         if spawned.is_err() {
             self.busy.store(false, Ordering::SeqCst);
@@ -570,7 +765,7 @@ impl SoftwareUpdatesWorker {
         true
     }
 
-    pub fn try_recv(&self) -> Option<SoftwareActionCompletion> {
+    pub fn try_recv(&self) -> Option<SoftwareWorkerEvent> {
         let guard = match self.events_rx.lock() {
             Ok(g) => g,
             Err(poisoned) => poisoned.into_inner(),

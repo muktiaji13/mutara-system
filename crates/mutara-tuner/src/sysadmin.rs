@@ -403,23 +403,71 @@ impl CommandRunner for RealCommandRunner {
         args: &[&str],
         env: &[(&str, &str)],
     ) -> Result<(i32, String), String> {
+        use std::io::{BufRead, BufReader, Write};
+        use std::process::Stdio;
+        use std::thread;
+
         let mut cmd = Command::new(program);
         cmd.args(args);
+        cmd.env_clear();
         cmd.env("PATH", SAFE_PATH);
         cmd.env("LC_ALL", "C.UTF-8");
+        cmd.env("HOME", "/root");
+        cmd.env("USER", "root");
+        cmd.env("LOGNAME", "root");
         for (k, v) in env {
             cmd.env(k, v);
         }
-        let out = cmd
-            .output()
+        cmd.stdin(Stdio::null());
+        cmd.stdout(Stdio::piped());
+        cmd.stderr(Stdio::piped());
+
+        let mut child = cmd
+            .spawn()
             .map_err(|e| format!("Failed to spawn {program}: {e}"))?;
-        let code = out.status.code().unwrap_or(1);
-        let mut combined = String::from_utf8_lossy(&out.stdout).into_owned();
-        if !out.stderr.is_empty() {
-            if !combined.is_empty() && !combined.ends_with('\n') {
+
+        let out_pipe = child.stdout.take();
+        let err_pipe = child.stderr.take();
+
+        let out_handle = thread::spawn(move || -> Vec<String> {
+            let mut lines = Vec::new();
+            if let Some(pipe) = out_pipe {
+                let reader = BufReader::new(pipe);
+                for line in reader.lines().map_while(Result::ok) {
+                    println!("{line}");
+                    let _ = std::io::stdout().flush();
+                    lines.push(line);
+                }
+            }
+            lines
+        });
+
+        let err_handle = thread::spawn(move || -> Vec<String> {
+            let mut lines = Vec::new();
+            if let Some(pipe) = err_pipe {
+                let reader = BufReader::new(pipe);
+                for line in reader.lines().map_while(Result::ok) {
+                    eprintln!("{line}");
+                    let _ = std::io::stderr().flush();
+                    lines.push(line);
+                }
+            }
+            lines
+        });
+
+        let status = child
+            .wait()
+            .map_err(|e| format!("Failed waiting for {program}: {e}"))?;
+        let code = status.code().unwrap_or(1);
+
+        let out_lines = out_handle.join().unwrap_or_default();
+        let err_lines = err_handle.join().unwrap_or_default();
+        let mut combined = out_lines.join("\n");
+        if !err_lines.is_empty() {
+            if !combined.is_empty() {
                 combined.push('\n');
             }
-            combined.push_str(&String::from_utf8_lossy(&out.stderr));
+            combined.push_str(&err_lines.join("\n"));
         }
         Ok((code, combined))
     }
@@ -612,9 +660,20 @@ pub fn execute_sysadmin_command(
                             "ca-certificates",
                             "curl",
                             "gnupg",
+                            "-o",
+                            "Dpkg::Options::=--force-confdef",
+                            "-o",
+                            "Dpkg::Options::=--force-confold",
                         ],
                         &apt_env,
                     )?;
+                    run_checked(
+                        runner,
+                        "install",
+                        &["-d", "-m", "0755", "/etc/apt/keyrings"],
+                        &base_env,
+                    )?;
+                    let tmp_key = "/etc/apt/keyrings/.nodesource.asc.tmp";
                     run_checked(
                         runner,
                         "curl",
@@ -622,11 +681,11 @@ pub fn execute_sysadmin_command(
                             "-4fsSL",
                             "https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key",
                             "-o",
-                            "/tmp/mutara-nodesource.asc",
+                            tmp_key,
                         ],
                         &base_env,
                     )?;
-                    run_checked(
+                    let dearmor_res = run_checked(
                         runner,
                         "gpg",
                         &[
@@ -635,10 +694,12 @@ pub fn execute_sysadmin_command(
                             "--dearmor",
                             "-o",
                             "/etc/apt/keyrings/nodesource.gpg",
-                            "/tmp/mutara-nodesource.asc",
+                            tmp_key,
                         ],
                         &base_env,
-                    )?;
+                    );
+                    let _ = runner.run("rm", &["-f", tmp_key], &base_env);
+                    dearmor_res?;
                     runner.write_file(
                         list_path,
                         b"deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_20.x nodistro main\n",
@@ -653,7 +714,16 @@ pub fn execute_sysadmin_command(
                 let out = run_checked(
                     runner,
                     "apt-get",
-                    &["install", "-y", "--no-install-recommends", "nodejs"],
+                    &[
+                        "install",
+                        "-y",
+                        "--no-install-recommends",
+                        "nodejs",
+                        "-o",
+                        "Dpkg::Options::=--force-confdef",
+                        "-o",
+                        "Dpkg::Options::=--force-confold",
+                    ],
                     &apt_env,
                 )?;
                 Ok(out)
@@ -671,6 +741,10 @@ pub fn execute_sysadmin_command(
                             "ca-certificates",
                             "curl",
                             "gnupg",
+                            "-o",
+                            "Dpkg::Options::=--force-confdef",
+                            "-o",
+                            "Dpkg::Options::=--force-confold",
                         ],
                         &apt_env,
                     )?;
@@ -708,6 +782,10 @@ pub fn execute_sysadmin_command(
                         "lxc",
                         "curl",
                         "ca-certificates",
+                        "-o",
+                        "Dpkg::Options::=--force-confdef",
+                        "-o",
+                        "Dpkg::Options::=--force-confold",
                     ],
                     &apt_env,
                 )?;
@@ -736,11 +814,15 @@ pub fn execute_sysadmin_command(
             | PackId::SecWeb
             | PackId::SecAudit => {
                 let pkgs = pack.apt_packages();
-                let mut argv = Vec::with_capacity(3 + pkgs.len());
+                let mut argv = Vec::with_capacity(7 + pkgs.len());
                 argv.push("install");
                 argv.push("-y");
                 argv.push("--no-install-recommends");
                 argv.extend_from_slice(pkgs);
+                argv.push("-o");
+                argv.push("Dpkg::Options::=--force-confdef");
+                argv.push("-o");
+                argv.push("Dpkg::Options::=--force-confold");
                 let out = run_checked(runner, "apt-get", &argv, &apt_env)?;
                 Ok(out)
             }
