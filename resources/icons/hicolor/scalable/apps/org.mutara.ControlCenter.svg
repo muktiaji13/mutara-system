@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="64" y1="52" x2="448" y2="460" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#131E34"/>
+      <stop offset="100%" stop-color="#0B1220"/>
+    </linearGradient>
+    <linearGradient id="gearBlue" x1="112" y1="100" x2="400" y2="390" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <linearGradient id="arcCyan" x1="128" y1="140" x2="384" y2="370" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#0EA5E9"/>
+    </linearGradient>
+  </defs>
+  <rect x="44" y="44" width="424" height="424" rx="92" fill="url(#bg)"/>
+  <g transform="translate(256 266)">
+    <!-- Outer gear arc (open at bottom 42 deg to 138 deg) -->
+    <path d="M -112 104 A 152 152 0 1 1 112 104" stroke="url(#gearBlue)" stroke-width="26" stroke-linecap="butt" fill="none"/>
+    <!-- 11 Gear teeth around the arc from -220 deg to +40 deg -->
+    <g fill="url(#gearBlue)">
+      <rect x="-15" y="-176" width="30" height="28" rx="4" transform="rotate(-128)"/>
+      <rect x="-15" y="-176" width="30" height="28" rx="4" transform="rotate(-102)"/>
+      <rect x="-15" y="-176" width="30" height="28" rx="4" transform="rotate(-77)"/>
+      <rect x="-15" y="-176" width="30" height="28" rx="4" transform="rotate(-51)"/>
+      <rect x="-15" y="-176" width="30" height="28" rx="4" transform="rotate(-26)"/>
+      <rect x="-15" y="-176" width="30" height="28" rx="4" transform="rotate(0)"/>
+      <rect x="-15" y="-176" width="30" height="28" rx="4" transform="rotate(26)"/>
+      <rect x="-15" y="-176" width="30" height="28" rx="4" transform="rotate(51)"/>
+      <rect x="-15" y="-176" width="30" height="28" rx="4" transform="rotate(77)"/>
+      <rect x="-15" y="-176" width="30" height="28" rx="4" transform="rotate(102)"/>
+      <rect x="-15" y="-176" width="30" height="28" rx="4" transform="rotate(128)"/>
+    </g>
+    <!-- Inner cyan arc -->
+    <path d="M -93 87 A 127 127 0 1 1 93 87" stroke="url(#arcCyan)" stroke-width="16" stroke-linecap="butt" fill="none"/>
+    <!-- 3 Control Sliders -->
+    <!-- Row 1 -->
+    <rect x="-78" y="-56" width="156" height="24" rx="12" fill="#1E293B"/>
+    <rect x="-74" y="-49" width="52" height="10" rx="5" fill="#38BDF8"/>
+    <circle cx="-24" cy="-44" r="17" fill="#FFFFFF"/>
+    <circle cx="-24" cy="-44" r="7" fill="#22B8F8"/>
+    <!-- Row 2 -->
+    <rect x="-78" y="-12" width="156" height="24" rx="12" fill="#1E293B"/>
+    <rect x="-74" y="-5" width="110" height="10" rx="5" fill="#38BDF8"/>
+    <circle cx="34" cy="0" r="17" fill="#FFFFFF"/>
+    <circle cx="34" cy="0" r="7" fill="#22B8F8"/>
+    <!-- Row 3 -->
+    <rect x="-78" y="32" width="156" height="24" rx="12" fill="#1E293B"/>
+    <rect x="-74" y="39" width="76" height="10" rx="5" fill="#38BDF8"/>
+    <circle cx="0" cy="44" r="17" fill="#FFFFFF"/>
+    <circle cx="0" cy="44" r="7" fill="#22B8F8"/>
+  </g>
+</svg>

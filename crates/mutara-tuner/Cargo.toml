@@ -1,0 +1,24 @@
+[package]
+name = "mutara-tuner"
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Hardware-aware Linux system analysis and safe configuration tuning engine for MutaraOS"
+homepage = "https://github.com/muktiaji13/mutara-system"
+license = "GPL-3.0-or-later"
+authors = ["Mukti <theyogapratama87@gmail.com>"]
+
+[lib]
+name = "mutara_tuner"
+path = "src/lib.rs"
+
+[[bin]]
+name = "mutara-tuner"
+path = "src/bin/mutara-tuner.rs"
+
+[[bin]]
+name = "mutara-tuner-helper"
+path = "src/bin/mutara-tuner-helper.rs"
+
+[dependencies]
+libc = "0.2"

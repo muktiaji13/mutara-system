@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Mutara Control Center
+GenericName=System Monitor and Control Center
+Comment=Monitor hardware health, processes, storage, network, startup, system care, and backups on Linux
+Exec=mutara-control-center
+TryExec=mutara-control-center
+Icon=mutara-control-center
+Terminal=false
+Categories=System;Monitor;GTK;
+Keywords=mutara;system;monitor;health;task;process;cpu;memory;ram;storage;disk;network;startup;care;cleanup;backup;restore;
+StartupNotify=true
+StartupWMClass=org.mutara.ControlCenter
+X-GNOME-UsesNotifications=false
+X-Mutara-AppId=org.mutara.ControlCenter
+X-Mutara-Developer=Mukti

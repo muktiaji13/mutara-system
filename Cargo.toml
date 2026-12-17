@@ -1,0 +1,27 @@
+[package]
+name = "mutara-control-center"
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Native GTK4 system management utility for MutaraOS"
+homepage = "https://github.com/muktiaji13/mutara-system"
+license = "GPL-3.0-or-later"
+authors = ["Mukti <theyogapratama87@gmail.com>"]
+
+[dependencies]
+gtk4 = { version = "0.9", features = ["v4_6"] }
+sysinfo = { version = "0.31", default-features = false, features = ["system"] }
+libc = "0.2"
+mutara-tuner = { path = "crates/mutara-tuner" }
+
+[[test]]
+name = "gtk_lifecycle"
+harness = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+
+[workspace]
+members = [".", "crates/mutara-tuner"]
+resolver = "2"

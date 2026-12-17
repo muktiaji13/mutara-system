@@ -1,0 +1,1226 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Mutara Control Center — Stitch Native GTK4 Stylesheet */
+
+window.mutara-window {
+    background-color: #111827;
+    color: #F9FAFB;
+    font-family: "Instrument Sans", "Ubuntu", "Inter", "Cantarell", sans-serif;
+    font-size: 14px;
+}
+
+.mutara-canvas {
+    background-color: #111827;
+    color: #F9FAFB;
+}
+
+/* Persistent 220px Left Sidebar */
+.mutara-sidebar {
+    background-color: #0B1220;
+    color: #F9FAFB;
+    border-right: 1px solid #1E293B;
+    padding: 16px;
+}
+
+.brand-logo-box {
+    background-color: #0F172A;
+    border: 1px solid #334155;
+    border-radius: 7px;
+    min-width: 34px;
+    min-height: 34px;
+}
+
+.brand-title {
+    font-family: "Red Hat Display", "Ubuntu", "Inter", "Cantarell", sans-serif;
+    font-size: 15px;
+    font-weight: 600;
+    color: #F9FAFB;
+}
+
+.brand-subtitle {
+    font-size: 11px;
+    font-weight: 500;
+    color: #9CA3AF;
+    letter-spacing: 0.2px;
+}
+
+.sidebar-footer {
+    border-top: 1px solid #1E293B;
+    padding-top: 16px;
+}
+
+.sidebar-nav-separator {
+    border-top: 1px solid #1E293B;
+    margin-top: 6px;
+    padding-top: 6px;
+}
+
+button.nav-item {
+    background-image: none;
+    background-color: transparent;
+    color: #9CA3AF;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 8px 12px;
+    box-shadow: none;
+    font-size: 13px;
+    font-weight: 500;
+    transition: background-color 100ms ease-out, border-color 100ms ease-out, color 100ms ease-out;
+}
+
+button.nav-item:hover {
+    background-color: #1F2937;
+    color: #F9FAFB;
+}
+
+button.nav-item.active {
+    background-color: #273449;
+    color: #F9FAFB;
+    border-color: #334155;
+}
+
+button.nav-item.active label {
+    color: #F9FAFB;
+}
+
+/* Typography Tokens */
+.headline-lg {
+    font-family: "Red Hat Display", "Ubuntu", "Inter", "Cantarell", sans-serif;
+    font-size: 24px;
+    font-weight: 600;
+    color: #F9FAFB;
+    letter-spacing: -0.25px;
+}
+
+.headline-md {
+    font-family: "Red Hat Display", "Ubuntu", "Inter", "Cantarell", sans-serif;
+    font-size: 18px;
+    font-weight: 600;
+    color: #F9FAFB;
+    letter-spacing: -0.1px;
+}
+
+.title-md {
+    font-size: 15px;
+    font-weight: 600;
+    color: #F9FAFB;
+}
+
+.title-sm {
+    font-size: 13px;
+    font-weight: 600;
+    color: #F9FAFB;
+}
+
+.title-sm-muted {
+    font-size: 13px;
+    font-weight: 600;
+    color: #9CA3AF;
+}
+
+.body-md {
+    font-size: 14px;
+    font-weight: 400;
+    color: #F9FAFB;
+}
+
+.body-sm-muted {
+    font-size: 13px;
+    font-weight: 400;
+    color: #9CA3AF;
+}
+
+.label-lg {
+    font-size: 13px;
+    font-weight: 500;
+    color: #F9FAFB;
+}
+
+.label-md-muted {
+    font-size: 12px;
+    font-weight: 500;
+    color: #9CA3AF;
+    letter-spacing: 0.1px;
+}
+
+.label-sm-muted {
+    font-size: 11px;
+    font-weight: 500;
+    color: #9CA3AF;
+    letter-spacing: 0.2px;
+}
+
+.mono-md {
+    font-family: "Source Code Pro", "Ubuntu Mono", "DejaVu Sans Mono", monospace;
+    font-size: 13px;
+    font-weight: 500;
+    color: #F9FAFB;
+}
+
+.mono-md-muted {
+    font-family: "Source Code Pro", "Ubuntu Mono", "DejaVu Sans Mono", monospace;
+    font-size: 13px;
+    font-weight: 500;
+    color: #9CA3AF;
+}
+
+.mono-sm {
+    font-family: "Source Code Pro", "Ubuntu Mono", "DejaVu Sans Mono", monospace;
+    font-size: 12px;
+    font-weight: 400;
+    color: #F9FAFB;
+}
+
+.mono-sm-muted {
+    font-family: "Source Code Pro", "Ubuntu Mono", "DejaVu Sans Mono", monospace;
+    font-size: 12px;
+    font-weight: 400;
+    color: #9CA3AF;
+}
+
+.tabular-nums {
+    font-variant-numeric: tabular-nums;
+}
+
+.tone-success {
+    color: #22C55E;
+}
+
+.tone-warning {
+    color: #F59E0B;
+}
+
+.tone-danger {
+    color: #EF4444;
+}
+
+.tone-primary {
+    color: #38BDF8;
+}
+
+.tone-muted {
+    color: #9CA3AF;
+}
+
+/* Surfaces, Dividers, and Cards */
+.page-header-bar {
+    border-bottom: 1px solid #1E293B;
+    padding-bottom: 16px;
+}
+
+.surface-card {
+    background-color: #1F2937;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+}
+
+.surface-panel {
+    background-color: #1F2937;
+    border: 1px solid #334155;
+    border-radius: 8px;
+}
+
+.panel-header {
+    border-bottom: 1px solid #1E293B;
+    padding: 12px 16px;
+}
+
+.alert-row {
+    padding: 16px;
+    border-bottom: 1px solid #1E293B;
+}
+
+.alert-row-last {
+    padding: 16px;
+}
+
+/* FlowBox Cleanup so GTK FlowBoxChild adds zero extra chrome */
+flowbox.metrics-grid > flowboxchild {
+    padding: 0;
+    margin: 0;
+    background-color: transparent;
+    border: none;
+    outline: none;
+}
+
+/* Buttons & Interactive Cards */
+button.btn-secondary {
+    background-image: none;
+    background-color: #1F2937;
+    color: #F9FAFB;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 8px 12px;
+    box-shadow: none;
+    font-size: 13px;
+    font-weight: 500;
+    transition: border-color 100ms ease-out, background-color 100ms ease-out;
+}
+
+button.btn-secondary:hover {
+    border-color: #38BDF8;
+    background-color: #273449;
+}
+
+button.btn-elevated {
+    background-image: none;
+    background-color: #273449;
+    color: #F9FAFB;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 8px 12px;
+    box-shadow: none;
+    font-size: 13px;
+    font-weight: 500;
+    transition: border-color 100ms ease-out;
+}
+
+button.btn-elevated:hover {
+    border-color: #38BDF8;
+}
+
+button.btn-link-action {
+    background-image: none;
+    background-color: transparent;
+    color: #38BDF8;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    padding: 4px 8px;
+    box-shadow: none;
+    font-size: 12px;
+    font-weight: 500;
+}
+
+button.btn-link-action:hover {
+    background-color: #00354A;
+    color: #C4E7FF;
+}
+
+button.quick-access-card {
+    background-image: none;
+    background-color: #1F2937;
+    color: #F9FAFB;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 12px;
+    box-shadow: none;
+    transition: background-color 100ms ease-out, border-color 100ms ease-out;
+}
+
+button.quick-access-card:hover {
+    background-color: #273449;
+    border-color: #38BDF8;
+}
+
+/* Icon Boxes */
+.icon-box-primary {
+    background-color: #00354A;
+    border-radius: 6px;
+    min-width: 36px;
+    min-height: 36px;
+}
+
+.status-icon-box-healthy {
+    background-color: #003915;
+    border-radius: 6px;
+    min-width: 40px;
+    min-height: 40px;
+}
+
+.status-icon-box-warning {
+    background-color: #472A00;
+    border-radius: 6px;
+    min-width: 40px;
+    min-height: 40px;
+}
+
+.status-icon-box-danger {
+    background-color: #68000A;
+    border-radius: 6px;
+    min-width: 40px;
+    min-height: 40px;
+}
+
+.status-icon-box-muted {
+    background-color: #273449;
+    border-radius: 6px;
+    min-width: 40px;
+    min-height: 40px;
+}
+
+.health-strip-divider {
+    border-top: 1px solid #1E293B;
+    padding-top: 12px;
+}
+
+.health-inset-pill {
+    background-color: #111827;
+    border: 1px solid #1E293B;
+    border-radius: 6px;
+    padding: 10px 12px;
+}
+
+.subsystem-card-header {
+    border-bottom: 1px solid #1E293B;
+    padding-bottom: 10px;
+}
+
+/* Semantic Status Badges */
+.status-badge {
+    border-radius: 4px;
+    padding: 3px 8px;
+    font-size: 11px;
+    font-weight: 500;
+}
+
+.badge-success {
+    background-color: #003915;
+    color: #6BFF8F;
+}
+
+.badge-warning {
+    background-color: #472A00;
+    color: #FFDDB8;
+}
+
+.badge-danger {
+    background-color: #68000A;
+    color: #FFDAD7;
+}
+
+.badge-info {
+    background-color: #00354A;
+    color: #C4E7FF;
+}
+
+.badge-muted {
+    background-color: #273449;
+    color: #9CA3AF;
+}
+
+.badge-dot {
+    min-width: 6px;
+    min-height: 6px;
+    border-radius: 9999px;
+}
+
+.dot-success {
+    background-color: #22C55E;
+}
+
+.dot-warning {
+    background-color: #F59E0B;
+}
+
+.dot-danger {
+    background-color: #EF4444;
+}
+
+.dot-info {
+    background-color: #38BDF8;
+}
+
+.dot-muted {
+    background-color: #9CA3AF;
+}
+
+/* Metric ProgressBars */
+progressbar.metric-bar > trough {
+    background-color: #111827;
+    border-radius: 9999px;
+    min-height: 6px;
+    min-width: 0px;
+    border: none;
+}
+
+progressbar.metric-bar > trough > progress {
+    background-color: #38BDF8;
+    border-radius: 9999px;
+    min-height: 6px;
+    min-width: 0px;
+    margin: 0;
+    border: none;
+}
+
+progressbar.metric-bar.bar-warning > trough > progress {
+    background-color: #F59E0B;
+}
+
+progressbar.metric-bar.bar-danger > trough > progress {
+    background-color: #EF4444;
+}
+
+/* Stage 3: Task Manager Controls, Virtualized ListView, Inspector & Modal */
+entry.tm-search-entry,
+searchentry.tm-search-entry {
+    background-image: none;
+    background-color: #1F2937;
+    color: #F9FAFB;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 4px 10px;
+    min-height: 34px;
+    box-shadow: none;
+    font-size: 13px;
+}
+
+entry.tm-search-entry > text,
+searchentry.tm-search-entry > text {
+    background-color: transparent;
+    color: #F9FAFB;
+}
+
+entry.tm-search-entry > text > placeholder,
+searchentry.tm-search-entry > text > placeholder {
+    color: #9CA3AF;
+}
+
+entry.tm-search-entry > image,
+searchentry.tm-search-entry > image {
+    color: #9CA3AF;
+}
+
+entry.tm-search-entry:focus-within,
+searchentry.tm-search-entry:focus-within {
+    border-color: #38BDF8;
+}
+
+.tm-scope-bar {
+    background-color: #0B1220;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 3px;
+}
+
+.tm-top-mem-pill {
+    background-color: #0B1220;
+    border: 1px solid #1E293B;
+    border-radius: 6px;
+    padding: 5px 10px;
+}
+
+button.tm-quick-sort-btn {
+    background-image: none;
+    background-color: #1F2937;
+    color: #9CA3AF;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 5px 10px;
+    box-shadow: none;
+    font-size: 12px;
+    font-weight: 500;
+    transition: border-color 100ms ease-out, background-color 100ms ease-out, color 100ms ease-out;
+}
+
+button.tm-quick-sort-btn:hover {
+    border-color: #38BDF8;
+    color: #F9FAFB;
+}
+
+button.tm-quick-sort-btn.active {
+    background-color: #00354A;
+    border-color: #38BDF8;
+    color: #C4E7FF;
+}
+
+button.tm-scope-tab {
+    background-image: none;
+    background-color: transparent;
+    color: #9CA3AF;
+    border: none;
+    border-radius: 4px;
+    padding: 5px 12px;
+    box-shadow: none;
+    font-size: 12px;
+    font-weight: 500;
+    transition: background-color 100ms ease-out, color 100ms ease-out;
+}
+
+button.tm-scope-tab:hover {
+    color: #F9FAFB;
+}
+
+button.tm-scope-tab.active {
+    background-color: #273449;
+    color: #38BDF8;
+}
+
+.tm-table-header {
+    background-color: #0B1220;
+    border-bottom: 1px solid #334155;
+    border-top-left-radius: 8px;
+    border-top-right-radius: 8px;
+    padding: 6px 14px;
+}
+
+button.tm-sort-btn {
+    background-image: none;
+    background-color: transparent;
+    color: #9CA3AF;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    padding: 3px 6px;
+    box-shadow: none;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+button.tm-sort-btn:hover {
+    background-color: #1F2937;
+    color: #F9FAFB;
+}
+
+button.tm-sort-btn.active {
+    background-color: #00354A;
+    border-color: #0284C7;
+    color: #38BDF8;
+}
+
+button.tm-sort-btn.active label {
+    color: #38BDF8;
+}
+
+listview.tm-listview {
+    background-color: transparent;
+    color: #F9FAFB;
+}
+
+listview.tm-listview > row {
+    background-color: transparent;
+    border-bottom: 1px solid #1E293B;
+    border-left: 3px solid transparent;
+    padding: 7px 14px 7px 11px;
+    margin: 0;
+}
+
+listview.tm-listview > row:hover {
+    background-color: #233044;
+}
+
+listview.tm-listview > row:selected {
+    background-color: #273449;
+    border-left-color: #38BDF8;
+    color: #F9FAFB;
+}
+
+progressbar.tm-mem-bar > trough {
+    background-color: #111827;
+    border-radius: 9999px;
+    min-height: 4px;
+    min-width: 0px;
+    border: none;
+}
+
+progressbar.tm-mem-bar > trough > progress {
+    background-color: #0284C7;
+    border-radius: 9999px;
+    min-height: 4px;
+    min-width: 0px;
+    margin: 0;
+    border: none;
+}
+
+progressbar.tm-mem-bar.mem-moderate > trough > progress {
+    background-color: #38BDF8;
+}
+
+progressbar.tm-mem-bar.mem-high > trough > progress {
+    background-color: #F59E0B;
+}
+
+.inspector-section-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    color: #38BDF8;
+}
+
+.mono-xs-muted {
+    font-family: "Source Code Pro", "Ubuntu Mono", "DejaVu Sans Mono", monospace;
+    font-size: 11px;
+    font-weight: 400;
+    color: #9CA3AF;
+}
+
+.tm-cmd-box {
+    background-color: #111827;
+    border: 1px solid #1E293B;
+    border-radius: 6px;
+    padding: 10px 12px;
+}
+
+.tm-inspector-footer {
+    border-top: 1px solid #1E293B;
+    padding-top: 12px;
+}
+
+button.btn-danger {
+    background-image: none;
+    background-color: #68000A;
+    color: #FFDAD7;
+    border: 1px solid #EF4444;
+    border-radius: 6px;
+    padding: 8px 14px;
+    box-shadow: none;
+    font-size: 13px;
+    font-weight: 500;
+    transition: background-color 100ms ease-out, color 100ms ease-out;
+}
+
+button.btn-danger label {
+    color: inherit;
+}
+
+button.btn-danger:hover {
+    background-color: #EF4444;
+    color: #410004;
+}
+
+button.btn-danger:disabled {
+    background-color: #1F2937;
+    color: #9CA3AF;
+    border-color: #334155;
+    opacity: 0.6;
+}
+
+window.mutara-modal {
+    background-color: #273449;
+    color: #F9FAFB;
+}
+
+.modal-card {
+    background-color: #273449;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 20px;
+}
+
+/* Stage 4: Storage Analyzer Controls, Volume Selector & Explorer */
+button.btn-primary {
+    background-image: none;
+    background-color: #38BDF8;
+    color: #001E2C;
+    border: 1px solid #38BDF8;
+    border-radius: 6px;
+    padding: 7px 14px;
+    box-shadow: none;
+    font-size: 13px;
+    font-weight: 600;
+    transition: background-color 100ms ease-out, opacity 100ms ease-out;
+}
+
+button.btn-primary label {
+    color: inherit;
+}
+
+button.btn-primary:hover {
+    background-color: #7DD3FC;
+    border-color: #7DD3FC;
+}
+
+button.btn-primary:disabled {
+    background-color: #1F2937;
+    color: #9CA3AF;
+    border-color: #334155;
+    opacity: 0.65;
+}
+
+button.btn-secondary:disabled {
+    opacity: 0.55;
+}
+
+button.sa-volume-row {
+    background-image: none;
+    background-color: transparent;
+    color: #F9FAFB;
+    border: none;
+    border-bottom: 1px solid #1E293B;
+    border-left: 3px solid transparent;
+    border-radius: 0;
+    padding: 7px 14px 7px 11px;
+    box-shadow: none;
+    transition: background-color 100ms ease-out, border-color 100ms ease-out;
+}
+
+button.sa-volume-row:hover {
+    background-color: #233044;
+}
+
+button.sa-volume-row.active {
+    background-color: #273449;
+    border-left-color: #38BDF8;
+}
+
+.sa-scan-strip {
+    background-color: #111827;
+    border: 1px solid #1E293B;
+    border-radius: 6px;
+    padding: 8px 12px;
+}
+
+.sa-scan-strip progressbar.metric-bar > trough {
+    background-color: #1F2937;
+}
+
+.sa-subbar {
+    background-color: #162032;
+    border-bottom: 1px solid #1E293B;
+    padding: 6px 14px;
+}
+
+button.sa-open-btn {
+    background-image: none;
+    background-color: #162032;
+    color: #38BDF8;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 2px 8px;
+    box-shadow: none;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+button.sa-open-btn label {
+    color: inherit;
+}
+
+button.sa-open-btn:hover {
+    background-color: #00354A;
+    border-color: #38BDF8;
+    color: #C4E7FF;
+}
+
+button.sa-open-btn:disabled {
+    background-color: #1F2937;
+    border-color: #334155;
+    color: #9CA3AF;
+    opacity: 0.55;
+}
+
+.sa-type-pill {
+    background-color: #111827;
+    border: 1px solid #1E293B;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 11px;
+    font-weight: 500;
+    color: #9CA3AF;
+}
+
+/* Stage 5: Network Monitor Controls, Cairo Chart Canvas & Details */
+.nm-chart-frame {
+    background-color: #111827;
+    border: 1px solid #1E293B;
+    border-radius: 6px;
+    padding: 2px;
+}
+
+.nm-legend-rx {
+    background-color: #38BDF8;
+    min-width: 12px;
+    min-height: 3px;
+    border-radius: 2px;
+}
+
+.nm-legend-tx {
+    background-color: #22C55E;
+    min-width: 12px;
+    min-height: 3px;
+    border-radius: 2px;
+}
+
+button.nm-live-btn {
+    background-image: none;
+    background-color: #1F2937;
+    color: #9CA3AF;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 5px 12px;
+    box-shadow: none;
+    font-size: 12px;
+    font-weight: 600;
+    transition: background-color 100ms ease-out, border-color 100ms ease-out, color 100ms ease-out;
+}
+
+button.nm-live-btn label {
+    color: inherit;
+}
+
+button.nm-live-btn:hover {
+    border-color: #38BDF8;
+    color: #F9FAFB;
+}
+
+button.nm-live-btn.active {
+    background-color: #003915;
+    border-color: #22C55E;
+    color: #6BFF8F;
+}
+
+.nm-detail-row {
+    border-bottom: 1px solid #1E293B;
+    padding-top: 5px;
+    padding-bottom: 5px;
+}
+
+/* Stage 6: Startup Manager Filter Pills & Source Viewer */
+button.sm-filter-pill {
+    background-image: none;
+    background-color: #111827;
+    color: #9CA3AF;
+    border: 1px solid #334155;
+    border-radius: 5px;
+    padding: 4px 9px;
+    box-shadow: none;
+    font-size: 11px;
+    font-weight: 600;
+    transition: background-color 100ms ease-out, border-color 100ms ease-out, color 100ms ease-out;
+}
+
+button.sm-filter-pill label {
+    color: inherit;
+}
+
+button.sm-filter-pill:hover {
+    background-color: #233044;
+    color: #F9FAFB;
+}
+
+button.sm-filter-pill.active {
+    background-color: #00354A;
+    border-color: #0284C7;
+    color: #38BDF8;
+}
+
+.sm-source-view,
+textview.sm-source-view,
+textview.sm-source-view text {
+    background-color: #111827;
+    color: #E5E7EB;
+    border: 1px solid #1E293B;
+    border-radius: 6px;
+    padding: 10px 12px;
+    font-family: "Source Code Pro", "Ubuntu Mono", "DejaVu Sans Mono", monospace;
+    font-size: 12px;
+}
+
+textview.sm-source-view text {
+    border: none;
+    padding: 0;
+}
+
+.sm-summary-card {
+    padding: 10px 14px;
+}
+
+.sm-filter-bar {
+    padding: 8px 12px;
+}
+
+.sm-inspector-card {
+    padding: 12px 14px;
+}
+
+.sm-detail-row {
+    border-bottom: 1px solid #1E293B;
+    padding-top: 3px;
+    padding-bottom: 3px;
+}
+
+.sm-cmd-box {
+    background-color: #111827;
+    border: 1px solid #1E293B;
+    border-radius: 6px;
+    padding: 6px 10px;
+}
+
+.sm-inspector-footer {
+    border-top: 1px solid #1E293B;
+    padding-top: 6px;
+}
+
+.sm-inspector-footer button {
+    padding-top: 5px;
+    padding-bottom: 5px;
+}
+
+/* Stage 7: System Care Category List, Audit Strip & Confirmation Warning */
+.surface-panel scrolledwindow,
+.surface-panel scrolledwindow > viewport {
+    background-color: #1F2937;
+    background-image: none;
+}
+
+.sc-category-list,
+list.sc-category-list,
+listbox.sc-category-list {
+    background-color: #1F2937;
+    background-image: none;
+    color: #F9FAFB;
+}
+
+.sc-category-list > row,
+list.sc-category-list > row,
+listbox.sc-category-list > row {
+    background-color: transparent;
+    background-image: none;
+    border-bottom: 1px solid #1E293B;
+    border-left: 3px solid transparent;
+    padding: 9px 14px 9px 11px;
+    margin: 0;
+    outline: none;
+    transition: background-color 100ms ease-out;
+}
+
+.sc-category-list > row:hover,
+list.sc-category-list > row:hover,
+listbox.sc-category-list > row:hover {
+    background-color: #233044;
+    background-image: none;
+}
+
+.sc-category-list > row:selected,
+list.sc-category-list > row:selected,
+listbox.sc-category-list > row:selected {
+    background-color: #273449;
+    background-image: none;
+    border-left-color: #38BDF8;
+    color: #F9FAFB;
+}
+
+.mutara-canvas checkbutton > check,
+.sc-category-list checkbutton > check {
+    background-image: none;
+    background-color: #111827;
+    border: 1px solid #475569;
+    border-radius: 4px;
+    min-width: 15px;
+    min-height: 15px;
+}
+
+.mutara-canvas checkbutton > check:checked,
+.sc-category-list checkbutton > check:checked {
+    background-color: #0284C7;
+    border-color: #38BDF8;
+    color: #F9FAFB;
+}
+
+.sc-audit-strip {
+    background-color: #0B1220;
+    border-top: 1px solid #334155;
+    border-bottom-left-radius: 8px;
+    border-bottom-right-radius: 8px;
+    padding: 6px 12px;
+}
+
+.sc-warning-box {
+    background-color: #472A00;
+    border: 1px solid #F59E0B;
+    border-radius: 6px;
+    padding: 8px 10px;
+}
+
+.sc-warning-text {
+    color: #FFDDB8;
+    font-size: 12px;
+}
+
+button.sc-audit-btn {
+    background-image: none;
+    background-color: #1F2937;
+    color: #C4E7FF;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 3px 8px;
+    box-shadow: none;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+button.sc-audit-btn:hover {
+    border-color: #38BDF8;
+    background-color: #273449;
+}
+
+button.sc-audit-btn:disabled {
+    background-color: #1F2937;
+    border-color: #334155;
+    color: #9CA3AF;
+    opacity: 0.55;
+}
+
+/* Stage 8: Backup & Recovery Controls, Path Pills & Conflict Policy Cards */
+.br-control-card {
+    padding: 8px 12px;
+}
+
+.br-path-pill {
+    background-color: #111827;
+    border: 1px solid #1E293B;
+    border-radius: 5px;
+    padding: 4px 8px;
+}
+
+.br-danger-box {
+    background-color: #450A0A;
+    border: 1px solid #EF4444;
+    border-radius: 6px;
+    padding: 8px 10px;
+}
+
+.br-danger-text {
+    color: #FECACA;
+    font-size: 12px;
+}
+
+.br-info-box {
+    background-color: #0C2D48;
+    border: 1px solid #0284C7;
+    border-radius: 6px;
+    padding: 8px 10px;
+}
+
+.br-info-text {
+    color: #C4E7FF;
+    font-size: 12px;
+}
+
+button.br-policy-btn {
+    background-image: none;
+    background-color: #111827;
+    color: #E5E7EB;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 7px 10px;
+    box-shadow: none;
+    transition: background-color 100ms ease-out, border-color 100ms ease-out;
+}
+
+button.br-policy-btn:hover {
+    background-color: #1E293B;
+    border-color: #38BDF8;
+}
+
+button.br-policy-btn.active {
+    background-color: #00354A;
+    border-color: #38BDF8;
+    color: #F9FAFB;
+}
+
+button.br-policy-btn:disabled {
+    opacity: 0.55;
+}
+
+.br-type-pill {
+    background-color: #111827;
+    color: #C4E7FF;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+button.br-row-remove-btn {
+    background-image: none;
+    background-color: #111827;
+    color: #9CA3AF;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 2px 7px;
+    box-shadow: none;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+button.br-row-remove-btn:hover {
+    background-color: #450A0A;
+    border-color: #EF4444;
+    color: #FECACA;
+}
+
+button.br-row-remove-btn:disabled {
+    opacity: 0.50;
+}
+
+/* Stage 9: Settings & Application Configuration Controls */
+.st-card {
+    padding: 12px 14px;
+}
+
+.st-interval-row {
+    border-bottom: 1px solid #1E293B;
+    padding-top: 7px;
+    padding-bottom: 7px;
+}
+
+.st-interval-row-last {
+    padding-top: 7px;
+    padding-bottom: 4px;
+}
+
+.st-val-pill {
+    background-color: #00354A;
+    color: #C4E7FF;
+    border: 1px solid #0284C7;
+    border-radius: 5px;
+    padding: 3px 8px;
+    min-width: 38px;
+    font-family: "Source Code Pro", "Ubuntu Mono", "DejaVu Sans Mono", monospace;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+button.st-step-btn {
+    background-image: none;
+    background-color: #111827;
+    color: #F9FAFB;
+    border: 1px solid #334155;
+    border-radius: 5px;
+    padding: 2px 8px;
+    min-width: 26px;
+    box-shadow: none;
+    font-family: "Source Code Pro", "Ubuntu Mono", "DejaVu Sans Mono", monospace;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+button.st-step-btn label {
+    color: inherit;
+}
+
+button.st-step-btn:hover {
+    background-color: #273449;
+    border-color: #38BDF8;
+}
+
+button.st-step-btn:disabled {
+    opacity: 0.45;
+}
+
+button.st-theme-btn {
+    background-image: none;
+    background-color: #111827;
+    color: #E5E7EB;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 6px 10px;
+    box-shadow: none;
+    transition: background-color 100ms ease-out, border-color 100ms ease-out;
+}
+
+button.st-theme-btn:hover {
+    background-color: #1E293B;
+    border-color: #38BDF8;
+}
+
+button.st-theme-btn.active {
+    background-color: #00354A;
+    border-color: #38BDF8;
+    color: #F9FAFB;
+}
+
+.st-action-bar {
+    padding: 8px 14px;
+}
+
