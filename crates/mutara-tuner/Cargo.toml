@@ -1,6 +1,6 @@
 [package]
 name = "mutara-tuner"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 rust-version = "1.75"
 description = "Hardware-aware Linux system analysis and safe configuration tuning engine for MutaraOS"
@@ -19,6 +19,10 @@ path = "src/bin/mutara-tuner.rs"
 [[bin]]
 name = "mutara-tuner-helper"
 path = "src/bin/mutara-tuner-helper.rs"
+
+[[bin]]
+name = "mutara-sysadmin-helper"
+path = "src/bin/mutara-sysadmin-helper.rs"
 
 [dependencies]
 libc = "0.2"

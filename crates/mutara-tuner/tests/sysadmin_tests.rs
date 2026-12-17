@@ -1,0 +1,261 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Mukti
+
+use mutara_tuner::sysadmin::{
+    execute_sysadmin_command, parse_apt_upgradable_output, parse_sysadmin_args, CommandRunner,
+    OsEnvMode, PackCategory, PackId, SysAdminCommand,
+};
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+
+#[derive(Default)]
+struct MockRunner {
+    calls: Vec<(String, Vec<String>, Vec<(String, String)>)>,
+    files: HashMap<PathBuf, Vec<u8>>,
+    existing_paths: HashSet<PathBuf>,
+}
+
+impl MockRunner {
+    fn with_existing(paths: &[&str]) -> Self {
+        let mut s = Self::default();
+        for p in paths {
+            s.existing_paths.insert(PathBuf::from(p));
+        }
+        s
+    }
+
+    fn has_call(&self, prog: &str, expected_args: &[&str]) -> bool {
+        self.calls.iter().any(|(p, a, _)| {
+            p == prog
+                && a.len() == expected_args.len()
+                && a.iter().zip(expected_args.iter()).all(|(x, y)| x == y)
+        })
+    }
+
+    fn index_of_call(&self, prog: &str, prefix_args: &[&str]) -> Option<usize> {
+        self.calls.iter().position(|(p, a, _)| {
+            p == prog
+                && a.len() >= prefix_args.len()
+                && a.iter().zip(prefix_args.iter()).all(|(x, y)| x == y)
+        })
+    }
+}
+
+impl CommandRunner for MockRunner {
+    fn run(
+        &mut self,
+        program: &str,
+        args: &[&str],
+        env: &[(&str, &str)],
+    ) -> Result<(i32, String), String> {
+        self.calls.push((
+            program.to_string(),
+            args.iter().map(|s| (*s).to_string()).collect(),
+            env.iter()
+                .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+                .collect(),
+        ));
+        Ok((0, format!("ok: {program} {}", args.join(" "))))
+    }
+
+    fn write_file(&mut self, path: &Path, data: &[u8]) -> Result<(), String> {
+        self.files.insert(path.to_path_buf(), data.to_vec());
+        self.existing_paths.insert(path.to_path_buf());
+        Ok(())
+    }
+
+    fn file_exists(&self, path: &Path) -> bool {
+        self.existing_paths.contains(path) || self.files.contains_key(path)
+    }
+}
+
+#[test]
+fn rejects_unknown_subcommands_arbitrary_packages_and_user_home_packs() {
+    assert!(parse_sysadmin_args(std::iter::empty::<&str>()).is_err());
+    assert!(parse_sysadmin_args(["exec", "sh"]).is_err());
+    assert!(parse_sysadmin_args(["install-pack", "nmap"]).is_err());
+    assert!(parse_sysadmin_args(["install-pack", "dev-rust"]).is_err());
+    assert!(parse_sysadmin_args(["install-pack", "dev-agy"]).is_err());
+    assert!(parse_sysadmin_args(["install-pack", "dev-python;id"]).is_err());
+    assert!(parse_sysadmin_args(["install-pack", "--option"]).is_err());
+    assert!(parse_sysadmin_args(["bluetooth", "toggle"]).is_err());
+    assert!(parse_sysadmin_args(["android", "restart"]).is_err());
+    assert!(parse_sysadmin_args(["apply-mode", "extreme"]).is_err());
+    assert!(parse_sysadmin_args(["apt-upgrade", "extra-arg"]).is_err());
+
+    assert_eq!(
+        parse_sysadmin_args(["bluetooth", "on"]).unwrap(),
+        SysAdminCommand::BluetoothSet(true)
+    );
+    assert_eq!(
+        parse_sysadmin_args(["bluetooth", "off"]).unwrap(),
+        SysAdminCommand::BluetoothSet(false)
+    );
+    assert_eq!(
+        parse_sysadmin_args(["android", "start"]).unwrap(),
+        SysAdminCommand::AndroidService { start: true }
+    );
+    assert_eq!(
+        parse_sysadmin_args(["android", "stop"]).unwrap(),
+        SysAdminCommand::AndroidService { start: false }
+    );
+    assert_eq!(
+        parse_sysadmin_args(["apt-refresh"]).unwrap(),
+        SysAdminCommand::AptRefresh
+    );
+    assert_eq!(
+        parse_sysadmin_args(["apt-upgrade"]).unwrap(),
+        SysAdminCommand::AptUpgrade
+    );
+
+    for slug in [
+        "dev-node",
+        "dev-python",
+        "dev-flutter",
+        "sec-recon",
+        "sec-web",
+        "sec-audit",
+        "android-waydroid",
+    ] {
+        let cmd = parse_sysadmin_args(["install-pack", slug]).unwrap();
+        assert!(matches!(cmd, SysAdminCommand::InstallPack(_)));
+    }
+}
+
+#[test]
+fn strictly_separates_developer_toolchains_kali_sec_packs_and_android_subsystem() {
+    let dev: Vec<PackId> = PackId::ALL
+        .into_iter()
+        .filter(|p| p.category() == PackCategory::DeveloperToolchain)
+        .collect();
+    let sec: Vec<PackId> = PackId::ALL
+        .into_iter()
+        .filter(|p| p.category() == PackCategory::KaliSecPack)
+        .collect();
+    let android: Vec<PackId> = PackId::ALL
+        .into_iter()
+        .filter(|p| p.category() == PackCategory::AndroidSubsystem)
+        .collect();
+
+    assert_eq!(dev.len(), 5);
+    assert_eq!(sec.len(), 3);
+    assert_eq!(android, vec![PackId::AndroidWaydroid]);
+
+    assert!(!PackId::DevRust.requires_root_helper());
+    assert!(!PackId::DevAgy.requires_root_helper());
+    assert!(PackId::DevNode.requires_root_helper());
+    assert!(PackId::SecRecon.requires_root_helper());
+    assert!(PackId::AndroidWaydroid.requires_root_helper());
+
+    let dev_pkgs: HashSet<&str> = dev
+        .iter()
+        .flat_map(|p| p.apt_packages().iter().copied())
+        .collect();
+    let sec_pkgs: HashSet<&str> = sec
+        .iter()
+        .flat_map(|p| p.apt_packages().iter().copied())
+        .collect();
+    assert!(
+        dev_pkgs.is_disjoint(&sec_pkgs),
+        "Developer Toolchains and Kali-Sec Packs must share zero APT packages"
+    );
+}
+
+#[test]
+fn mode_transitions_never_autostart_bluetooth_or_waydroid_and_ram_saver_stops_both() {
+    let mut runner = MockRunner::with_existing(&["/usr/sbin/rfkill", "/proc/sys/vm/drop_caches"]);
+    execute_sysadmin_command(&SysAdminCommand::ApplyMode(OsEnvMode::RamSaver), &mut runner)
+        .expect("ram-saver succeeds");
+
+    assert!(runner.has_call("systemctl", &["stop", "bluetooth.service"]));
+    assert!(runner.has_call("systemctl", &["stop", "waydroid-container.service"]));
+    assert!(runner.has_call("systemctl", &["stop", "cups.service"]));
+    assert!(runner.has_call("systemctl", &["stop", "avahi-daemon.service"]));
+    assert!(runner.has_call("/usr/sbin/rfkill", &["block", "bluetooth"]));
+    assert_eq!(
+        runner
+            .files
+            .get(Path::new("/proc/sys/vm/drop_caches"))
+            .map(Vec::as_slice),
+        Some(&b"1\n"[..])
+    );
+
+    // Transitioning back to Daily, Developer, or Security must NEVER auto-start Bluetooth or Waydroid!
+    runner.calls.clear();
+    for mode in [OsEnvMode::Daily, OsEnvMode::Developer, OsEnvMode::Security] {
+        execute_sysadmin_command(&SysAdminCommand::ApplyMode(mode), &mut runner)
+            .expect("mode switch succeeds");
+    }
+
+    let forbidden_start = runner.calls.iter().any(|(prog, args, _)| {
+        prog == "systemctl"
+            && args.first().map(String::as_str) == Some("start")
+            && args.iter().any(|a| {
+                a.contains("bluetooth") || a.contains("waydroid") || a.contains("blueman")
+            })
+    });
+    assert!(
+        !forbidden_start,
+        "Switching to Daily/Developer/Security must NEVER start bluetooth or waydroid automatically"
+    );
+}
+
+#[test]
+fn android_waydroid_pack_disables_autostart_immediately_after_init() {
+    let mut runner = MockRunner::with_existing(&[
+        "/usr/share/keyrings/waydroid.gpg",
+        "/etc/apt/sources.list.d/waydroid.list",
+    ]);
+    execute_sysadmin_command(
+        &SysAdminCommand::InstallPack(PackId::AndroidWaydroid),
+        &mut runner,
+    )
+    .expect("android-waydroid install succeeds");
+
+    let apt_idx = runner
+        .index_of_call("apt-get", &["install", "-y", "--no-install-recommends", "waydroid", "cage", "lxc"])
+        .expect("must install waydroid cage lxc");
+    let init_idx = runner
+        .index_of_call("waydroid", &["init", "-s", "VANILLA", "-f"])
+        .expect("must initialize VANILLA waydroid image");
+    let disable_idx = runner
+        .index_of_call("systemctl", &["disable", "--now", "waydroid-container.service"])
+        .expect("must immediately disable waydroid-container.service at boot");
+
+    assert!(apt_idx < init_idx && init_idx < disable_idx);
+}
+
+#[test]
+fn parses_apt_list_and_apt_get_simulated_upgradable_outputs_with_security_badges() {
+    let sample_apt_list = "\
+Listing... Done
+firefox/mozilla 133.0.3~build1 amd64 [upgradable from: 133.0~build1]
+libssl3/jammy-security,jammy-updates 3.0.2-0ubuntu1.18 amd64 [upgradable from: 3.0.2-0ubuntu1.15]
+curl/jammy-updates 7.81.0-1ubuntu1.20 amd64 [upgradable from: 7.81.0-1ubuntu1.18]
+";
+    let parsed_a = parse_apt_upgradable_output(sample_apt_list);
+    assert_eq!(parsed_a.len(), 3);
+    assert_eq!(parsed_a[0].name, "firefox");
+    assert_eq!(parsed_a[0].installed_version, "133.0~build1");
+    assert_eq!(parsed_a[0].candidate_version, "133.0.3~build1");
+    assert!(!parsed_a[0].is_security);
+
+    assert_eq!(parsed_a[1].name, "libssl3");
+    assert!(parsed_a[1].is_security);
+
+    let sample_apt_sim = "\
+Reading package lists...
+Building dependency tree...
+Inst openssl [3.0.2-0ubuntu1.15] (3.0.2-0ubuntu1.18 Ubuntu:22.04/jammy-security [amd64])
+Inst bash [5.1-6ubuntu1] (5.1-6ubuntu1.1 Ubuntu:22.04/jammy-updates [amd64])
+Conf openssl (3.0.2-0ubuntu1.18 Ubuntu:22.04/jammy-security [amd64])
+";
+    let parsed_b = parse_apt_upgradable_output(sample_apt_sim);
+    assert_eq!(parsed_b.len(), 2);
+    assert_eq!(parsed_b[0].name, "openssl");
+    assert_eq!(parsed_b[0].installed_version, "3.0.2-0ubuntu1.15");
+    assert_eq!(parsed_b[0].candidate_version, "3.0.2-0ubuntu1.18");
+    assert!(parsed_b[0].is_security);
+    assert_eq!(parsed_b[1].name, "bash");
+    assert!(!parsed_b[1].is_security);
+}

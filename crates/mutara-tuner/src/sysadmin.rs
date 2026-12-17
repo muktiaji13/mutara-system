@@ -1,0 +1,753 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Mukti
+//
+// Hardened, static-whitelist MutaraOS SysAdmin Engine & APT Upgradable Parser.
+// Zero arbitrary shell execution and panic-free error propagation.
+
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+const SAFE_PATH: &str = "/usr/sbin:/usr/bin:/sbin:/bin";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum OsEnvMode {
+    Daily,
+    Developer,
+    Security,
+    RamSaver,
+}
+
+impl OsEnvMode {
+    pub const ALL: [OsEnvMode; 4] = [
+        OsEnvMode::Daily,
+        OsEnvMode::Developer,
+        OsEnvMode::Security,
+        OsEnvMode::RamSaver,
+    ];
+
+    pub fn slug(self) -> &'static str {
+        match self {
+            Self::Daily => "daily",
+            Self::Developer => "developer",
+            Self::Security => "security",
+            Self::RamSaver => "ram-saver",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Daily => "Daily",
+            Self::Developer => "Developer",
+            Self::Security => "Security",
+            Self::RamSaver => "RAM Saver",
+        }
+    }
+
+    pub fn summary(self) -> &'static str {
+        match self {
+            Self::Daily => "Balanced daily desktop (shadowless XRender compositing, Bluetooth & Android off by default).",
+            Self::Developer => "Development mode (compositing active, SSH/container services ready, Bluetooth off).",
+            Self::Security => "Hardened assessment mode (stops print/mDNS/Bluetooth/Android background services).",
+            Self::RamSaver => "Maximum free RAM (suspends XFWM4 compositing, stops Bluetooth/Waydroid/print daemons, trims clean cache).",
+        }
+    }
+
+    pub fn from_slug(raw: &str) -> Option<Self> {
+        match raw.trim() {
+            "daily" => Some(Self::Daily),
+            "developer" => Some(Self::Developer),
+            "security" => Some(Self::Security),
+            "ram-saver" => Some(Self::RamSaver),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PackCategory {
+    DeveloperToolchain,
+    KaliSecPack,
+    AndroidSubsystem,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PackId {
+    DevRust,
+    DevNode,
+    DevPython,
+    DevFlutter,
+    DevAgy,
+    SecRecon,
+    SecWeb,
+    SecAudit,
+    AndroidWaydroid,
+}
+
+impl PackId {
+    pub const ALL: [PackId; 9] = [
+        PackId::DevRust,
+        PackId::DevNode,
+        PackId::DevPython,
+        PackId::DevFlutter,
+        PackId::DevAgy,
+        PackId::SecRecon,
+        PackId::SecWeb,
+        PackId::SecAudit,
+        PackId::AndroidWaydroid,
+    ];
+
+    pub fn slug(self) -> &'static str {
+        match self {
+            Self::DevRust => "dev-rust",
+            Self::DevNode => "dev-node",
+            Self::DevPython => "dev-python",
+            Self::DevFlutter => "dev-flutter",
+            Self::DevAgy => "dev-agy",
+            Self::SecRecon => "sec-recon",
+            Self::SecWeb => "sec-web",
+            Self::SecAudit => "sec-audit",
+            Self::AndroidWaydroid => "android-waydroid",
+        }
+    }
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::DevRust => "Rust Toolchain (rustup)",
+            Self::DevNode => "Node.js 20 LTS & npm",
+            Self::DevPython => "Python 3 Dev, venv & pipx",
+            Self::DevFlutter => "Flutter & CMake Native Build Deps",
+            Self::DevAgy => "Google Antigravity CLI (agy)",
+            Self::SecRecon => "Network & Recon Core",
+            Self::SecWeb => "Web & Endpoint Fuzzing",
+            Self::SecAudit => "Packet & Credential Audit",
+            Self::AndroidWaydroid => "Waydroid + Cage X11 Android Runtime",
+        }
+    }
+
+    pub fn description(self) -> &'static str {
+        match self {
+            Self::DevRust => "User-space rustc, cargo, clippy, and rustfmt installed cleanly in ~/.cargo.",
+            Self::DevNode => "Official NodeSource Node.js 20.x LTS runtime and npm package manager.",
+            Self::DevPython => "Isolated Python virtual environments, pip, pipx CLI runner, and C extension headers.",
+            Self::DevFlutter => "Clang, CMake, Ninja, pkg-config, and GTK3 headers required for Linux desktop builds.",
+            Self::DevAgy => "Official Google Antigravity CLI binary in ~/.local/bin or /usr/bin.",
+            Self::SecRecon => "Active/passive network discovery, packet capture, socket relay, and DNS recon tools.",
+            Self::SecWeb => "High-speed directory/parameter fuzzing, SQL injection audit, and web fingerprinting.",
+            Self::SecAudit => "Protocol dissection (Wireshark/TShark), offline hash auditing, and auth brute-force testing.",
+            Self::AndroidWaydroid => "Containerized Android (LineageOS VANILLA + kernel binder_linux) inside a lightweight Cage X11 window with direct .apk install.",
+        }
+    }
+
+    pub fn category(self) -> PackCategory {
+        match self {
+            Self::DevRust | Self::DevNode | Self::DevPython | Self::DevFlutter | Self::DevAgy => {
+                PackCategory::DeveloperToolchain
+            }
+            Self::SecRecon | Self::SecWeb | Self::SecAudit => PackCategory::KaliSecPack,
+            Self::AndroidWaydroid => PackCategory::AndroidSubsystem,
+        }
+    }
+
+    pub fn requires_root_helper(self) -> bool {
+        !matches!(self, Self::DevRust | Self::DevAgy)
+    }
+
+    pub fn included_tools(self) -> &'static [&'static str] {
+        match self {
+            Self::DevRust => &["rustc", "cargo", "rustup", "clippy", "rustfmt"],
+            Self::DevNode => &["node", "npm", "npx"],
+            Self::DevPython => &["python3-venv", "pip3", "pipx", "python3-dev"],
+            Self::DevFlutter => &["clang", "cmake", "ninja", "pkg-config", "libgtk-3-dev"],
+            Self::DevAgy => &["agy"],
+            Self::SecRecon => &[
+                "nmap",
+                "tcpdump",
+                "nc",
+                "socat",
+                "dig",
+                "whois",
+                "traceroute",
+                "arp-scan",
+            ],
+            Self::SecWeb => &["gobuster", "ffuf", "sqlmap", "nikto", "whatweb"],
+            Self::SecAudit => &["tshark", "wireshark", "john", "hydra"],
+            Self::AndroidWaydroid => &["waydroid", "cage", "lxc", "mutara-android"],
+        }
+    }
+
+    pub fn apt_packages(self) -> &'static [&'static str] {
+        match self {
+            Self::DevRust | Self::DevAgy => &[],
+            Self::DevNode => &["nodejs"],
+            Self::DevPython => &["python3-venv", "python3-pip", "pipx", "python3-dev"],
+            Self::DevFlutter => &[
+                "clang",
+                "cmake",
+                "ninja-build",
+                "pkg-config",
+                "libgtk-3-dev",
+                "liblzma-dev",
+                "xz-utils",
+            ],
+            Self::SecRecon => &[
+                "nmap",
+                "tcpdump",
+                "netcat-openbsd",
+                "socat",
+                "dnsutils",
+                "whois",
+                "traceroute",
+                "arp-scan",
+            ],
+            Self::SecWeb => &["gobuster", "ffuf", "sqlmap", "nikto", "whatweb"],
+            Self::SecAudit => &["tshark", "wireshark", "john", "hydra"],
+            Self::AndroidWaydroid => &["waydroid", "cage", "lxc", "curl", "ca-certificates"],
+        }
+    }
+
+    pub fn probe_binaries(self) -> &'static [&'static str] {
+        match self {
+            Self::DevRust => &["rustc", "cargo"],
+            Self::DevNode => &["node"],
+            Self::DevPython => &["pipx"],
+            Self::DevFlutter => &["clang", "cmake", "ninja"],
+            Self::DevAgy => &["agy"],
+            Self::SecRecon => &["nmap", "tcpdump", "socat", "whois", "traceroute", "arp-scan"],
+            Self::SecWeb => &["gobuster", "ffuf", "sqlmap", "nikto", "whatweb"],
+            Self::SecAudit => &["tshark", "wireshark", "john", "hydra"],
+            Self::AndroidWaydroid => &["waydroid", "cage"],
+        }
+    }
+
+    pub fn from_slug(raw: &str) -> Option<Self> {
+        match raw.trim() {
+            "dev-rust" => Some(Self::DevRust),
+            "dev-node" => Some(Self::DevNode),
+            "dev-python" => Some(Self::DevPython),
+            "dev-flutter" => Some(Self::DevFlutter),
+            "dev-agy" => Some(Self::DevAgy),
+            "sec-recon" => Some(Self::SecRecon),
+            "sec-web" => Some(Self::SecWeb),
+            "sec-audit" => Some(Self::SecAudit),
+            "android-waydroid" => Some(Self::AndroidWaydroid),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UpgradablePackage {
+    pub name: String,
+    pub installed_version: String,
+    pub candidate_version: String,
+    pub suite: String,
+    pub is_security: bool,
+}
+
+pub fn parse_apt_upgradable_output(raw: &str) -> Vec<UpgradablePackage> {
+    let mut out = Vec::new();
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty()
+            || trimmed.starts_with("Listing...")
+            || trimmed.starts_with("Reading ")
+            || trimmed.starts_with("Building ")
+        {
+            continue;
+        }
+        if let Some(pkg) = parse_apt_sim_inst_line(trimmed).or_else(|| parse_apt_list_line(trimmed))
+        {
+            out.push(pkg);
+        }
+    }
+    out
+}
+
+fn parse_apt_sim_inst_line(line: &str) -> Option<UpgradablePackage> {
+    let rest = line.strip_prefix("Inst ")?.trim();
+    let mut parts = rest.splitn(2, char::is_whitespace);
+    let name = parts.next()?.trim();
+    if name.is_empty() {
+        return None;
+    }
+    let tail = parts.next()?.trim();
+    let installed_version = if let Some(after_lbrack) = tail.strip_prefix('[') {
+        let end_b = after_lbrack.find(']')?;
+        after_lbrack[..end_b].trim().to_string()
+    } else {
+        "none".to_string()
+    };
+    let open_paren = tail.find('(')?;
+    let close_paren = tail[open_paren + 1..].find(')')? + open_paren + 1;
+    let paren_inner = tail[open_paren + 1..close_paren].trim();
+    let mut p_tokens = paren_inner.split_whitespace();
+    let candidate_version = p_tokens.next()?.trim().to_string();
+    let suite = p_tokens
+        .next()
+        .unwrap_or("jammy")
+        .trim_end_matches(|c: char| c == '[' || c == ']')
+        .to_string();
+    let is_security = suite.to_ascii_lowercase().contains("security");
+
+    Some(UpgradablePackage {
+        name: name.to_string(),
+        installed_version,
+        candidate_version,
+        suite,
+        is_security,
+    })
+}
+
+fn parse_apt_list_line(line: &str) -> Option<UpgradablePackage> {
+    // Format: pkg/suite1,suite2 1.2.3 amd64 [upgradable from: 1.2.0]
+    let slash_idx = line.find('/')?;
+    let name = line[..slash_idx].trim();
+    if name.is_empty() || name.contains(char::is_whitespace) {
+        return None;
+    }
+    let after_slash = &line[slash_idx + 1..];
+    let mut ws = after_slash.split_whitespace();
+    let suite = ws.next()?.trim().to_string();
+    let candidate_version = ws.next()?.trim().to_string();
+
+    let installed_version = if let Some(from_idx) = line.find("upgradable from:") {
+        let after_from = &line[from_idx + "upgradable from:".len()..];
+        after_from
+            .trim()
+            .trim_end_matches(']')
+            .trim()
+            .to_string()
+    } else {
+        "installed".to_string()
+    };
+    let is_security = suite.to_ascii_lowercase().contains("security");
+
+    Some(UpgradablePackage {
+        name: name.to_string(),
+        installed_version,
+        candidate_version,
+        suite,
+        is_security,
+    })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SysAdminCommand {
+    ApplyMode(OsEnvMode),
+    BluetoothSet(bool),
+    AndroidService { start: bool },
+    AptRefresh,
+    AptUpgrade,
+    InstallPack(PackId),
+}
+
+pub fn parse_sysadmin_args<I, S>(args: I) -> Result<SysAdminCommand, String>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    let collected: Vec<String> = args.into_iter().map(|s| s.as_ref().to_string()).collect();
+    match collected.as_slice() {
+        [cmd, mode_str] if cmd == "apply-mode" => {
+            let mode = OsEnvMode::from_slug(mode_str)
+                .ok_or_else(|| format!("Unsupported OS mode '{mode_str}'"))?;
+            Ok(SysAdminCommand::ApplyMode(mode))
+        }
+        [cmd, state] if cmd == "bluetooth" => match state.as_str() {
+            "on" => Ok(SysAdminCommand::BluetoothSet(true)),
+            "off" => Ok(SysAdminCommand::BluetoothSet(false)),
+            _ => Err(format!("Unsupported bluetooth state '{state}' (expected on|off)")),
+        },
+        [cmd, state] if cmd == "android" => match state.as_str() {
+            "start" => Ok(SysAdminCommand::AndroidService { start: true }),
+            "stop" => Ok(SysAdminCommand::AndroidService { start: false }),
+            _ => Err(format!("Unsupported android action '{state}' (expected start|stop)")),
+        },
+        [cmd] if cmd == "apt-refresh" => Ok(SysAdminCommand::AptRefresh),
+        [cmd] if cmd == "apt-upgrade" => Ok(SysAdminCommand::AptUpgrade),
+        [cmd, pack_str] if cmd == "install-pack" => {
+            let pack = PackId::from_slug(pack_str)
+                .ok_or_else(|| format!("Unknown or disallowed pack ID '{pack_str}'"))?;
+            if !pack.requires_root_helper() {
+                return Err(format!(
+                    "Pack '{}' installs in user space and must not be executed as root",
+                    pack.slug()
+                ));
+            }
+            Ok(SysAdminCommand::InstallPack(pack))
+        }
+        _ => Err("Invalid mutara-sysadmin-helper arguments".to_string()),
+    }
+}
+
+pub trait CommandRunner {
+    fn run(
+        &mut self,
+        program: &str,
+        args: &[&str],
+        env: &[(&str, &str)],
+    ) -> Result<(i32, String), String>;
+
+    fn write_file(&mut self, path: &Path, data: &[u8]) -> Result<(), String>;
+
+    fn file_exists(&self, path: &Path) -> bool;
+}
+
+pub struct RealCommandRunner;
+
+impl CommandRunner for RealCommandRunner {
+    fn run(
+        &mut self,
+        program: &str,
+        args: &[&str],
+        env: &[(&str, &str)],
+    ) -> Result<(i32, String), String> {
+        let mut cmd = Command::new(program);
+        cmd.args(args);
+        cmd.env("PATH", SAFE_PATH);
+        cmd.env("LC_ALL", "C.UTF-8");
+        for (k, v) in env {
+            cmd.env(k, v);
+        }
+        let out = cmd
+            .output()
+            .map_err(|e| format!("Failed to spawn {program}: {e}"))?;
+        let code = out.status.code().unwrap_or(1);
+        let mut combined = String::from_utf8_lossy(&out.stdout).into_owned();
+        if !out.stderr.is_empty() {
+            if !combined.is_empty() && !combined.ends_with('\n') {
+                combined.push('\n');
+            }
+            combined.push_str(&String::from_utf8_lossy(&out.stderr));
+        }
+        Ok((code, combined))
+    }
+
+    fn write_file(&mut self, path: &Path, data: &[u8]) -> Result<(), String> {
+        if path == Path::new("/proc/sys/vm/drop_caches") {
+            // SAFETY: `sync` flushes dirty buffers to disk prior to clean pagecache drop.
+            unsafe {
+                libc::sync();
+            }
+        }
+        if let Some(parent) = path.parent() {
+            if !parent.as_os_str().is_empty() {
+                let _ = fs::create_dir_all(parent);
+            }
+        }
+        fs::write(path, data).map_err(|e| format!("Failed to write {}: {e}", path.display()))
+    }
+
+    fn file_exists(&self, path: &Path) -> bool {
+        path.exists()
+    }
+}
+
+fn run_checked(
+    runner: &mut dyn CommandRunner,
+    program: &str,
+    args: &[&str],
+    env: &[(&str, &str)],
+) -> Result<String, String> {
+    let (code, output) = runner.run(program, args, env)?;
+    if code == 0 {
+        Ok(output)
+    } else {
+        let snippet = output
+            .lines()
+            .rev()
+            .find(|l| !l.trim().is_empty())
+            .unwrap_or("non-zero exit");
+        Err(format!("{program} exited with status {code}: {snippet}"))
+    }
+}
+
+fn resolve_rfkill_path(runner: &dyn CommandRunner) -> Option<&'static str> {
+    if runner.file_exists(Path::new("/usr/sbin/rfkill")) {
+        Some("/usr/sbin/rfkill")
+    } else if runner.file_exists(Path::new("/sbin/rfkill")) {
+        Some("/sbin/rfkill")
+    } else if runner.file_exists(Path::new("/usr/bin/rfkill")) {
+        Some("/usr/bin/rfkill")
+    } else {
+        None
+    }
+}
+
+pub fn execute_sysadmin_command(
+    cmd: &SysAdminCommand,
+    runner: &mut dyn CommandRunner,
+) -> Result<String, String> {
+    let base_env: [(&str, &str); 1] = [("PATH", SAFE_PATH)];
+    let apt_env: [(&str, &str); 2] = [
+        ("PATH", SAFE_PATH),
+        ("DEBIAN_FRONTEND", "noninteractive"),
+    ];
+
+    match cmd {
+        SysAdminCommand::ApplyMode(mode) => match mode {
+            OsEnvMode::RamSaver => {
+                for svc in [
+                    "bluetooth.service",
+                    "waydroid-container.service",
+                    "cups-browsed.service",
+                    "cups.service",
+                    "avahi-daemon.service",
+                ] {
+                    let _ = runner.run("systemctl", &["stop", svc], &base_env);
+                }
+                if let Some(rfkill) = resolve_rfkill_path(runner) {
+                    let _ = runner.run(rfkill, &["block", "bluetooth"], &base_env);
+                }
+                if runner.file_exists(Path::new("/proc/sys/vm/drop_caches")) {
+                    let _ = runner.write_file(Path::new("/proc/sys/vm/drop_caches"), b"1\n");
+                }
+                Ok("Applied RAM Saver mode (stopped Bluetooth/Waydroid/print daemons & trimmed clean cache).".to_string())
+            }
+            OsEnvMode::Daily => {
+                if runner.file_exists(Path::new("/lib/systemd/system/cups.service"))
+                    || runner.file_exists(Path::new("/usr/lib/systemd/system/cups.service"))
+                {
+                    let _ = runner.run("systemctl", &["start", "cups.service"], &base_env);
+                }
+                Ok("Applied Daily mode (Bluetooth and Android remain off until explicitly started).".to_string())
+            }
+            OsEnvMode::Developer => {
+                for svc in ["ssh.service", "docker.service"] {
+                    let lib_unit = format!("/lib/systemd/system/{svc}");
+                    let usr_unit = format!("/usr/lib/systemd/system/{svc}");
+                    if runner.file_exists(Path::new(&lib_unit))
+                        || runner.file_exists(Path::new(&usr_unit))
+                    {
+                        let _ = runner.run("systemctl", &["start", svc], &base_env);
+                    }
+                }
+                Ok("Applied Developer mode (Bluetooth and Android remain off until explicitly started).".to_string())
+            }
+            OsEnvMode::Security => {
+                for svc in [
+                    "bluetooth.service",
+                    "waydroid-container.service",
+                    "cups-browsed.service",
+                    "cups.service",
+                    "avahi-daemon.service",
+                ] {
+                    let _ = runner.run("systemctl", &["stop", svc], &base_env);
+                }
+                Ok("Applied Security mode (non-essential background network/radio services stopped).".to_string())
+            }
+        },
+        SysAdminCommand::BluetoothSet(enable) => {
+            if *enable {
+                if let Some(rfkill) = resolve_rfkill_path(runner) {
+                    let _ = runner.run(rfkill, &["unblock", "bluetooth"], &base_env);
+                }
+                run_checked(runner, "systemctl", &["start", "bluetooth.service"], &base_env)?;
+                Ok("Bluetooth service started.".to_string())
+            } else {
+                let _ = runner.run("systemctl", &["stop", "bluetooth.service"], &base_env);
+                if let Some(rfkill) = resolve_rfkill_path(runner) {
+                    let _ = runner.run(rfkill, &["block", "bluetooth"], &base_env);
+                }
+                Ok("Bluetooth service stopped and radio blocked.".to_string())
+            }
+        }
+        SysAdminCommand::AndroidService { start } => {
+            if *start {
+                let _ = runner.run("modprobe", &["binder_linux"], &base_env);
+                run_checked(
+                    runner,
+                    "systemctl",
+                    &["start", "waydroid-container.service"],
+                    &base_env,
+                )?;
+                Ok("Waydroid Android container started.".to_string())
+            } else {
+                let _ = runner.run(
+                    "systemctl",
+                    &["stop", "waydroid-container.service"],
+                    &base_env,
+                );
+                Ok("Waydroid Android container stopped (0 MB background RAM).".to_string())
+            }
+        }
+        SysAdminCommand::AptRefresh => {
+            let out = run_checked(
+                runner,
+                "apt-get",
+                &["update", "-o", "Acquire::ForceIPv4=true"],
+                &apt_env,
+            )?;
+            Ok(out)
+        }
+        SysAdminCommand::AptUpgrade => {
+            let out = run_checked(
+                runner,
+                "apt-get",
+                &[
+                    "dist-upgrade",
+                    "-y",
+                    "--no-install-recommends",
+                    "-o",
+                    "Dpkg::Options::=--force-confdef",
+                    "-o",
+                    "Dpkg::Options::=--force-confold",
+                ],
+                &apt_env,
+            )?;
+            Ok(out)
+        }
+        SysAdminCommand::InstallPack(pack) => match pack {
+            PackId::DevNode => {
+                let list_path = Path::new("/etc/apt/sources.list.d/nodesource.list");
+                if !runner.file_exists(list_path) {
+                    run_checked(
+                        runner,
+                        "apt-get",
+                        &[
+                            "install",
+                            "-y",
+                            "--no-install-recommends",
+                            "ca-certificates",
+                            "curl",
+                            "gnupg",
+                        ],
+                        &apt_env,
+                    )?;
+                    run_checked(
+                        runner,
+                        "curl",
+                        &[
+                            "-4fsSL",
+                            "https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key",
+                            "-o",
+                            "/tmp/mutara-nodesource.asc",
+                        ],
+                        &base_env,
+                    )?;
+                    run_checked(
+                        runner,
+                        "gpg",
+                        &[
+                            "--batch",
+                            "--yes",
+                            "--dearmor",
+                            "-o",
+                            "/etc/apt/keyrings/nodesource.gpg",
+                            "/tmp/mutara-nodesource.asc",
+                        ],
+                        &base_env,
+                    )?;
+                    runner.write_file(
+                        list_path,
+                        b"deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_20.x nodistro main\n",
+                    )?;
+                    run_checked(
+                        runner,
+                        "apt-get",
+                        &["update", "-o", "Acquire::ForceIPv4=true"],
+                        &apt_env,
+                    )?;
+                }
+                let out = run_checked(
+                    runner,
+                    "apt-get",
+                    &["install", "-y", "--no-install-recommends", "nodejs"],
+                    &apt_env,
+                )?;
+                Ok(out)
+            }
+            PackId::AndroidWaydroid => {
+                let list_path = Path::new("/etc/apt/sources.list.d/waydroid.list");
+                if !runner.file_exists(list_path) {
+                    run_checked(
+                        runner,
+                        "apt-get",
+                        &[
+                            "install",
+                            "-y",
+                            "--no-install-recommends",
+                            "ca-certificates",
+                            "curl",
+                            "gnupg",
+                        ],
+                        &apt_env,
+                    )?;
+                    run_checked(
+                        runner,
+                        "curl",
+                        &[
+                            "-4fsSL",
+                            "https://repo.waydro.id/waydroid.gpg",
+                            "-o",
+                            "/usr/share/keyrings/waydroid.gpg",
+                        ],
+                        &base_env,
+                    )?;
+                    runner.write_file(
+                        list_path,
+                        b"deb [signed-by=/usr/share/keyrings/waydroid.gpg] https://repo.waydro.id/ jammy main\n",
+                    )?;
+                    run_checked(
+                        runner,
+                        "apt-get",
+                        &["update", "-o", "Acquire::ForceIPv4=true"],
+                        &apt_env,
+                    )?;
+                }
+                let mut log = run_checked(
+                    runner,
+                    "apt-get",
+                    &[
+                        "install",
+                        "-y",
+                        "--no-install-recommends",
+                        "waydroid",
+                        "cage",
+                        "lxc",
+                        "curl",
+                        "ca-certificates",
+                    ],
+                    &apt_env,
+                )?;
+                let init_out = run_checked(
+                    runner,
+                    "waydroid",
+                    &["init", "-s", "VANILLA", "-f"],
+                    &base_env,
+                )?;
+                // Strict MutaraOS zero-autostart rule: disable waydroid-container.service at boot immediately!
+                run_checked(
+                    runner,
+                    "systemctl",
+                    &["disable", "--now", "waydroid-container.service"],
+                    &base_env,
+                )?;
+                if !init_out.is_empty() {
+                    log.push('\n');
+                    log.push_str(&init_out);
+                }
+                Ok(log)
+            }
+            PackId::DevPython
+            | PackId::DevFlutter
+            | PackId::SecRecon
+            | PackId::SecWeb
+            | PackId::SecAudit => {
+                let pkgs = pack.apt_packages();
+                let mut argv = Vec::with_capacity(3 + pkgs.len());
+                argv.push("install");
+                argv.push("-y");
+                argv.push("--no-install-recommends");
+                argv.extend_from_slice(pkgs);
+                let out = run_checked(runner, "apt-get", &argv, &apt_env)?;
+                Ok(out)
+            }
+            PackId::DevRust | PackId::DevAgy => Err(format!(
+                "Pack '{}' must be installed in user space without root",
+                pack.slug()
+            )),
+        },
+    }
+}

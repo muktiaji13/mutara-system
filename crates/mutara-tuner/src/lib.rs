@@ -18,4 +18,5 @@ pub mod profiles;
 pub mod recommender;
 pub mod rollback;
 pub mod rules;
+pub mod sysadmin;
 pub mod transaction;
