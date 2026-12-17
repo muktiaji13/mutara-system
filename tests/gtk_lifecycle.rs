@@ -452,10 +452,63 @@ fn verify_task_manager_page_sorting_filtering_and_inspector() {
         250,
         "Re-entering Task Manager after release_inactive_buffers() must repopulate all 250 user rows"
     );
+    let mut repop_children = Vec::new();
+    collect_descendants(list_view_w, &mut repop_children);
+    let bound_proc_labels = repop_children
+        .iter()
+        .filter_map(|w| w.downcast_ref::<gtk4::Label>())
+        .filter(|lbl| {
+            let txt = lbl.text();
+            txt == "firefox-bin" || txt == "code-oss"
+        })
+        .count();
+    assert!(
+        bound_proc_labels >= 4,
+        "Realized GtkListView rows must render non-empty bound process labels after release_inactive_buffers() round-trip (got {bound_proc_labels})"
+    );
+
     win.close();
     assert!(
         elapsed_ms < UI_REFRESH_BUDGET_MS,
         "250-process rank-shifted UI refresh stalled main thread for {elapsed_ms:.2} ms (must be < {UI_REFRESH_BUDGET_MS} ms)"
+    );
+
+    // Verify leaving active TaskManager triggers synchronous + worker post-shrink + idle post-unbind heap trims and stays <= 42 MiB RssAnon
+    let trim_shell =
+        mutara_control_center::ui::window::MutaraShell::new(mutara_control_center::config::AppConfig::default());
+    trim_shell.navigate_to(mutara_control_center::ui::PageId::TaskManager);
+    let warm_until = Instant::now() + Duration::from_millis(720);
+    while Instant::now() < warm_until {
+        while ctx.iteration(false) {}
+        std::thread::sleep(Duration::from_millis(15));
+    }
+    let trims_before_leave = mutara_control_center::ui::window::heap_trim_count_for_test();
+    trim_shell.navigate_to(mutara_control_center::ui::PageId::Dashboard);
+    let trim_wait = Instant::now() + Duration::from_millis(250);
+    while Instant::now() < trim_wait {
+        while ctx.iteration(false) {}
+        std::thread::sleep(Duration::from_millis(15));
+    }
+    let trims_after_leave = mutara_control_center::ui::window::heap_trim_count_for_test();
+    trim_shell.shutdown();
+    drop(trim_shell);
+    while ctx.iteration(false) {}
+
+    let proc_status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    let rss_anon_kib: u64 = proc_status
+        .lines()
+        .find_map(|line| line.strip_prefix("RssAnon:"))
+        .and_then(|rest| rest.split_whitespace().next())
+        .and_then(|num| num.parse::<u64>().ok())
+        .unwrap_or(0);
+    let rss_anon_mib = rss_anon_kib as f64 / 1024.0;
+    assert!(
+        rss_anon_mib <= 42.0,
+        "Task Manager lifecycle test process RssAnon ({rss_anon_mib:.2} MiB) exceeded 42.0 MiB budget"
+    );
+    assert!(
+        trims_after_leave >= trims_before_leave + 3,
+        "Leaving active TaskManager must trim heap after worker collector.reset_and_shrink() and GTK idle unbind (before={trims_before_leave}, after={trims_after_leave})"
     );
 }
 
@@ -2743,16 +2796,64 @@ fn verify_stage9_settings_persistence_live_intervals_themes_and_720p_layout() {
         "Discard Changes must revert runtime NetworkMonitorPage interval back to saved 2s"
     );
 
-    // Scenario 2 + 3 + 7: Change intervals & test mutara-profile graceful fallback, Save & Apply, verify atomic persistence on disk
-    std::env::set_var("MUTARA_PROFILE_BIN", "/nonexistent/mutara-profile-dev-test");
-    st_page.trigger_environment_profile_for_test("daily");
+    // Scenario 2 + 3 + 7: Change intervals & test mutara-profile persistence + success-gated active highlight
+    let prof_sb = sb.join("prof_test");
+    std::fs::create_dir_all(&prof_sb).unwrap();
+    let active_prof_file = prof_sb.join("active-profile");
+    std::fs::write(&active_prof_file, "developer\n").unwrap();
+    std::env::set_var("MUTARA_ACTIVE_PROFILE_FILE", &active_prof_file);
+    let prof_shell = MutaraShell::new(AppConfig::default());
+    prof_shell.navigate_to(PageId::Settings);
+    let st_prof = prof_shell.settings_page().expect("SettingsPage built");
+    let find_env_btn = |label: &str| -> gtk4::Button {
+        let mut ws = Vec::new();
+        collect_descendants(st_prof.widget().upcast_ref::<gtk4::Widget>(), &mut ws);
+        ws.into_iter()
+            .filter_map(|w| w.downcast::<gtk4::Button>().ok())
+            .find(|b| b.has_css_class("st-env-btn") && b.label().as_deref() == Some(label))
+            .expect("find st-env-btn")
+    };
+    let daily_btn = find_env_btn("Daily");
+    let dev_btn = find_env_btn("Developer");
+    let sec_btn = find_env_btn("Security");
     assert!(
-        st_page
+        dev_btn.has_css_class("active") && !daily_btn.has_css_class("active"),
+        "SettingsPage startup must highlight persisted active profile ('developer') from active-profile file"
+    );
+
+    std::env::set_var("MUTARA_PROFILE_BIN", "/nonexistent/mutara-profile-dev-test");
+    st_prof.trigger_environment_profile_for_test("security");
+    assert!(
+        st_prof
             .environment_profile_status_for_test()
             .contains("unavailable"),
         "Missing mutara-profile binary must degrade cleanly without panicking"
     );
+    assert!(
+        dev_btn.has_css_class("active") && !sec_btn.has_css_class("active"),
+        "Failed/missing mutara-profile invocation must NOT move active highlight to 'security'"
+    );
+
+    let mock_ok_bin = prof_sb.join("mock-mutara-profile-ok");
+    std::fs::write(&mock_ok_bin, "#!/bin/sh\necho \"Applied profile: $2\"\nexit 0\n").unwrap();
+    std::fs::set_permissions(&mock_ok_bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::env::set_var("MUTARA_PROFILE_BIN", &mock_ok_bin);
+    st_prof.trigger_environment_profile_for_test("security");
+    let ok_deadline = Instant::now() + Duration::from_secs(2);
+    while !sec_btn.has_css_class("active") && Instant::now() < ok_deadline {
+        while ctx.iteration(false) {}
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(
+        sec_btn.has_css_class("active") && !dev_btn.has_css_class("active"),
+        "Successful mutara-profile apply must move active highlight to 'security'"
+    );
     std::env::remove_var("MUTARA_PROFILE_BIN");
+    std::env::remove_var("MUTARA_ACTIVE_PROFILE_FILE");
+    prof_shell.shutdown();
+    drop(st_prof);
+    drop(prof_shell);
+    while ctx.iteration(false) {}
 
     st_page.set_dashboard_interval_for_test(10);
     st_page.set_device_health_interval_for_test(8);

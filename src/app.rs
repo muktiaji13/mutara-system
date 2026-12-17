@@ -26,7 +26,7 @@ impl Default for LaunchOptions {
             initial_page: None,
             screenshot_out: None,
             window_size: None,
-            maximize: true,
+            maximize: false,
             quit_after_ms: None,
         }
     }

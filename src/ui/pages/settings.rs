@@ -372,7 +372,7 @@ impl SettingsPage {
                 preserve_existing_on_next_save: startup_report.preserve_existing_on_next_save,
                 startup_warnings,
                 resolved_theme,
-                active_env_profile: Some("daily".to_string()),
+                active_env_profile: Some(read_persisted_env_profile()),
                 env_status_txt: init_env_status,
                 status_tone: init_tone,
                 status_badge_txt: init_badge,
@@ -528,6 +528,28 @@ fn resolve_mutara_profile_bin() -> String {
     }
 }
 
+fn resolve_active_profile_file() -> Option<PathBuf> {
+    if let Ok(raw) = std::env::var("MUTARA_ACTIVE_PROFILE_FILE") {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() {
+            return Some(PathBuf::from(trimmed));
+        }
+    }
+    std::env::var_os("HOME")
+        .filter(|h| !h.is_empty())
+        .map(|h| PathBuf::from(h).join(".config/mutara/active-profile"))
+}
+
+fn read_persisted_env_profile() -> String {
+    match resolve_active_profile_file().and_then(|p| std::fs::read_to_string(p).ok()) {
+        Some(raw) => match raw.trim() {
+            "daily" | "developer" | "security" | "ram-saver" => raw.trim().to_string(),
+            _ => "daily".to_string(),
+        },
+        None => "daily".to_string(),
+    }
+}
+
 fn trigger_environment_profile(inner: &Rc<SettingsInner>, slug: &str) {
     let clean_slug = match slug {
         "daily" | "developer" | "security" | "ram-saver" => slug.to_string(),
@@ -543,7 +565,6 @@ fn trigger_environment_profile(inner: &Rc<SettingsInner>, slug: &str) {
         );
         {
             let mut st = inner.state.borrow_mut();
-            st.active_env_profile = Some(clean_slug);
             st.env_status_txt = msg;
         }
         refresh_settings_ui(inner);
@@ -552,12 +573,11 @@ fn trigger_environment_profile(inner: &Rc<SettingsInner>, slug: &str) {
 
     {
         let mut st = inner.state.borrow_mut();
-        st.active_env_profile = Some(clean_slug.clone());
         st.env_status_txt = format!("Applying '{clean_slug}' environment profile…");
     }
     refresh_settings_ui(inner);
 
-    let (tx, rx) = mpsc::channel::<String>();
+    let (tx, rx) = mpsc::channel::<(bool, String)>();
     let slug_bg = clean_slug.clone();
     std::thread::spawn(move || {
         let outcome = match Command::new(&bin_path).arg("apply").arg(&slug_bg).output() {
@@ -567,11 +587,12 @@ fn trigger_environment_profile(inner: &Rc<SettingsInner>, slug: &str) {
                     .find(|l| !l.trim().is_empty())
                     .map(sanitize_display_text)
                     .unwrap_or_default();
-                if first_line.is_empty() {
+                let msg = if first_line.is_empty() {
                     format!("Active environment profile: {slug_bg}")
                 } else {
                     first_line
-                }
+                };
+                (true, msg)
             }
             Ok(out) => {
                 let err_line = String::from_utf8_lossy(&out.stderr)
@@ -579,21 +600,31 @@ fn trigger_environment_profile(inner: &Rc<SettingsInner>, slug: &str) {
                     .find(|l| !l.trim().is_empty())
                     .map(sanitize_display_text)
                     .unwrap_or_else(|| format!("mutara-profile exited with {}", out.status));
-                format!("Profile '{slug_bg}' notice: {err_line}")
+                (false, format!("Profile '{slug_bg}' notice: {err_line}"))
             }
-            Err(err) => format!(
-                "mutara-profile unavailable: {}",
-                sanitize_display_text(&err.to_string())
+            Err(err) => (
+                false,
+                format!(
+                    "mutara-profile unavailable: {}",
+                    sanitize_display_text(&err.to_string())
+                ),
             ),
         };
         let _ = tx.send(outcome);
     });
 
+    let slug_apply = clean_slug;
     let wk = Rc::downgrade(inner);
     glib::timeout_add_local(Duration::from_millis(40), move || match rx.try_recv() {
-        Ok(msg) => {
+        Ok((applied_ok, msg)) => {
             if let Some(rc) = wk.upgrade() {
-                rc.state.borrow_mut().env_status_txt = msg;
+                {
+                    let mut st = rc.state.borrow_mut();
+                    if applied_ok {
+                        st.active_env_profile = Some(slug_apply.clone());
+                    }
+                    st.env_status_txt = msg;
+                }
                 refresh_settings_ui(&rc);
             }
             glib::ControlFlow::Break

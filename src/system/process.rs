@@ -655,6 +655,7 @@ impl ProcessRefreshWorker {
                                 if worker_epoch != 0 {
                                     collector.reset_and_shrink();
                                     worker_epoch = 0;
+                                    crate::ui::window::trim_process_heap();
                                 }
                                 sync.in_flight.store(false, Ordering::SeqCst);
                                 if sync.active_epoch.load(Ordering::SeqCst) != 0

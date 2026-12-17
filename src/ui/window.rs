@@ -43,12 +43,19 @@ use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
+static HEAP_TRIM_COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 pub fn trim_process_heap() {
+    HEAP_TRIM_COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     #[cfg(target_env = "gnu")]
     // SAFETY: `malloc_trim(0)` asks glibc's allocator to release free top-of-heap pages back to the OS.
     unsafe {
         let _ = libc::malloc_trim(0);
     }
+}
+
+pub fn heap_trim_count_for_test() -> u64 {
+    HEAP_TRIM_COUNT.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 #[derive(Default)]
@@ -1286,6 +1293,7 @@ impl MutaraShell {
                 )
             {
                 trim_process_heap();
+                glib::idle_add_local_once(trim_process_heap);
             }
             if active != PageId::BackupRecovery
                 && (backup_recovery_worker_for_notify.active_source_preview_epoch() != 0

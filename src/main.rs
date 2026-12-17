@@ -111,4 +111,21 @@ mod tests {
         );
         assert!(parse_launch_options(["--page", "unknown-module"]).is_err());
     }
+
+    #[test]
+    fn cli_launch_options_default_to_unmaximized_spec_window_geometry() {
+        use mutara_control_center::app::parse_launch_options;
+
+        let def = parse_launch_options(std::iter::empty::<&str>())
+            .expect("empty args valid")
+            .expect("default launch options");
+        assert!(
+            !def.maximize,
+            "Default desktop launch must open at 1120x700 Spec geometry, not forced maximize"
+        );
+        let explicit_max = parse_launch_options(["--maximize"])
+            .expect("--maximize valid")
+            .expect("explicit maximize");
+        assert!(explicit_max.maximize);
+    }
 }
