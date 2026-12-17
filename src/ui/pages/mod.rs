@@ -6,6 +6,7 @@ pub mod dashboard;
 pub mod device_health;
 pub mod network_monitor;
 pub mod settings;
+pub mod software_updates;
 pub mod startup_manager;
 pub mod storage_analyzer;
 pub mod system_care;

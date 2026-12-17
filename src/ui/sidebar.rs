@@ -25,13 +25,11 @@ impl SidebarView {
     pub fn new(host: &HostSummary, on_select: impl Fn(PageId) + 'static) -> Self {
         let on_select = Rc::new(on_select);
 
-        let root = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
+        let root = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
         root.add_css_class("mutara-sidebar");
         root.set_width_request(176);
         root.set_hexpand(false);
         root.set_vexpand(true);
-
-        let top_group = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
 
         let header_box = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
         let section_lbl = gtk4::Label::new(Some("MUTARA SYSTEM"));
@@ -42,7 +40,7 @@ impl SidebarView {
         subtitle_lbl.set_halign(gtk4::Align::Start);
         header_box.append(&section_lbl);
         header_box.append(&subtitle_lbl);
-        top_group.append(&header_box);
+        root.append(&header_box);
 
         let nav_box = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
         let mut entries = Vec::with_capacity(PageId::ALL_NAV.len());
@@ -53,19 +51,23 @@ impl SidebarView {
             entries.push(entry);
         }
 
+        let nav_scroll = gtk4::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk4::PolicyType::Never)
+            .vscrollbar_policy(gtk4::PolicyType::Automatic)
+            .propagate_natural_height(false)
+            .propagate_natural_width(false)
+            .vexpand(true)
+            .hexpand(false)
+            .child(&nav_box)
+            .build();
+        root.append(&nav_scroll);
+
         let settings_wrap = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
         settings_wrap.add_css_class("sidebar-nav-separator");
         let settings_entry = build_nav_button(PageId::Settings, &on_select);
         settings_wrap.append(&settings_entry.button);
-        nav_box.append(&settings_wrap);
+        root.append(&settings_wrap);
         entries.push(settings_entry);
-
-        top_group.append(&nav_box);
-        root.append(&top_group);
-
-        let spacer = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-        spacer.set_vexpand(true);
-        root.append(&spacer);
 
         let footer = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
         footer.add_css_class("sidebar-footer");

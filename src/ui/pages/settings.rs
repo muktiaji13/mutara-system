@@ -9,32 +9,21 @@ use crate::config::{
     ConfigLoadStatus, ThemePreference, APP_ID, APP_NAME, APP_VERSION, DEVELOPER, DEVELOPER_DOMAIN,
     MAX_POLL_INTERVAL_SECS, MIN_POLL_INTERVAL_SECS, SECURITY_CONTACT, SUPPORT_CONTACT,
 };
+use crate::system::software_updates::read_persisted_os_mode;
 use crate::ui::components::page_header::PageHeader;
 use crate::ui::components::status_badge::{BadgeTone, StatusBadge};
 use crate::ui::theme::ResolvedTheme;
 use crate::utils::format::sanitize_display_text;
-use gtk4::glib;
 use gtk4::prelude::*;
 use std::cell::{Cell, RefCell};
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::mpsc;
-use std::time::Duration;
-
-const DEFAULT_MUTARA_PROFILE_BIN: &str = "/usr/local/bin/mutara-profile";
-
-const ENV_PROFILES: [(&str, &str); 4] = [
-    ("daily", "Daily"),
-    ("developer", "Developer"),
-    ("security", "Security"),
-    ("ram-saver", "RAM Saver"),
-];
 
 pub struct SettingsPageCallbacks {
     pub on_preview_theme: Rc<dyn Fn(ThemePreference) -> ResolvedTheme>,
     pub on_apply_and_save: Rc<dyn Fn(AppConfig, bool) -> Result<PathBuf, String>>,
     pub on_discard_to_saved: Rc<dyn Fn(AppConfig)>,
+    pub on_open_software_updates: Rc<dyn Fn()>,
 }
 
 struct GeneralIntervalRow {
@@ -50,7 +39,6 @@ struct MutableSettingsState {
     preserve_existing_on_next_save: bool,
     startup_warnings: Vec<String>,
     resolved_theme: ResolvedTheme,
-    active_env_profile: Option<String>,
     env_status_txt: String,
     status_tone: BadgeTone,
     status_badge_txt: String,
@@ -68,7 +56,7 @@ struct SettingsInner {
     nm_2s_btn: gtk4::Button,
     nm_5s_btn: gtk4::Button,
     theme_active_badge: StatusBadge,
-    env_buttons: [(&'static str, gtk4::Button); 4],
+    open_sw_btn: gtk4::Button,
     env_status_lbl: gtk4::Label,
     cfg_path_lbl: gtk4::Label,
     status_badge: StatusBadge,
@@ -217,33 +205,23 @@ impl SettingsPage {
         token_desc.set_ellipsize(gtk4::pango::EllipsizeMode::End);
         env_card.append(&token_desc);
 
-        let env_grid = gtk4::Grid::new();
-        env_grid.set_column_homogeneous(true);
-        env_grid.set_column_spacing(8);
-        env_grid.set_row_spacing(8);
-        env_grid.set_hexpand(true);
-
-        let env_buttons: [(&'static str, gtk4::Button); 4] = std::array::from_fn(|idx| {
-            let (slug, label) = ENV_PROFILES[idx];
-            let btn = gtk4::Button::with_label(label);
-            btn.add_css_class("st-env-btn");
-            btn.set_hexpand(true);
-            let col = (idx % 2) as i32;
-            let row = (idx / 2) as i32;
-            env_grid.attach(&btn, col, row, 1, 1);
-            (slug, btn)
-        });
-        env_card.append(&env_grid);
-
-        let init_env_status =
-            "Select an OS environment profile (mutara-profile) to tune services & toolchains."
-                .to_string();
+        let init_mode = read_persisted_os_mode();
+        let init_env_status = format!(
+            "Active OS Mode: {} — {}",
+            init_mode.label(),
+            init_mode.summary()
+        );
         let env_status_lbl = gtk4::Label::new(Some(&init_env_status));
         env_status_lbl.add_css_class("mono-xs-muted");
         env_status_lbl.set_halign(gtk4::Align::Fill);
         env_status_lbl.set_xalign(0.0);
         env_status_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
         env_card.append(&env_status_lbl);
+
+        let open_sw_btn = gtk4::Button::with_label("Open Software & Updates");
+        open_sw_btn.add_css_class("btn-secondary");
+        open_sw_btn.set_halign(gtk4::Align::Start);
+        env_card.append(&open_sw_btn);
         right_col.append(&env_card);
 
         // Card R2: Application Metadata & Config File
@@ -357,7 +335,7 @@ impl SettingsPage {
             nm_2s_btn,
             nm_5s_btn,
             theme_active_badge,
-            env_buttons,
+            open_sw_btn,
             env_status_lbl,
             cfg_path_lbl,
             status_badge,
@@ -372,7 +350,6 @@ impl SettingsPage {
                 preserve_existing_on_next_save: startup_report.preserve_existing_on_next_save,
                 startup_warnings,
                 resolved_theme,
-                active_env_profile: Some(read_persisted_env_profile()),
                 env_status_txt: init_env_status,
                 status_tone: init_tone,
                 status_badge_txt: init_badge,
@@ -500,8 +477,11 @@ impl SettingsPage {
         refresh_settings_ui(&self.inner);
     }
 
-    pub fn trigger_environment_profile_for_test(&self, slug: &str) {
-        trigger_environment_profile(&self.inner, slug);
+    pub fn refresh_active_mode_summary(&self) {
+        let mode = read_persisted_os_mode();
+        let txt = format!("Active OS Mode: {} — {}", mode.label(), mode.summary());
+        self.inner.state.borrow_mut().env_status_txt = txt;
+        refresh_settings_ui(&self.inner);
     }
 
     pub fn environment_profile_status_for_test(&self) -> String {
@@ -519,119 +499,6 @@ impl SettingsPage {
     pub fn trigger_reset_defaults_for_test(&self) {
         reset_defaults_action(&self.inner);
     }
-}
-
-fn resolve_mutara_profile_bin() -> String {
-    match std::env::var("MUTARA_PROFILE_BIN") {
-        Ok(raw) if !raw.trim().is_empty() => raw.trim().to_string(),
-        _ => DEFAULT_MUTARA_PROFILE_BIN.to_string(),
-    }
-}
-
-fn resolve_active_profile_file() -> Option<PathBuf> {
-    if let Ok(raw) = std::env::var("MUTARA_ACTIVE_PROFILE_FILE") {
-        let trimmed = raw.trim();
-        if !trimmed.is_empty() {
-            return Some(PathBuf::from(trimmed));
-        }
-    }
-    std::env::var_os("HOME")
-        .filter(|h| !h.is_empty())
-        .map(|h| PathBuf::from(h).join(".config/mutara/active-profile"))
-}
-
-fn read_persisted_env_profile() -> String {
-    match resolve_active_profile_file().and_then(|p| std::fs::read_to_string(p).ok()) {
-        Some(raw) => match raw.trim() {
-            "daily" | "developer" | "security" | "ram-saver" => raw.trim().to_string(),
-            _ => "daily".to_string(),
-        },
-        None => "daily".to_string(),
-    }
-}
-
-fn trigger_environment_profile(inner: &Rc<SettingsInner>, slug: &str) {
-    let clean_slug = match slug {
-        "daily" | "developer" | "security" | "ram-saver" => slug.to_string(),
-        _ => "daily".to_string(),
-    };
-    let bin_path = resolve_mutara_profile_bin();
-
-    if !Path::new(&bin_path).is_file() {
-        let msg = format!(
-            "mutara-profile unavailable ({}) — '{}' profile available on live MutaraOS.",
-            sanitize_display_text(&bin_path),
-            clean_slug
-        );
-        {
-            let mut st = inner.state.borrow_mut();
-            st.env_status_txt = msg;
-        }
-        refresh_settings_ui(inner);
-        return;
-    }
-
-    {
-        let mut st = inner.state.borrow_mut();
-        st.env_status_txt = format!("Applying '{clean_slug}' environment profile…");
-    }
-    refresh_settings_ui(inner);
-
-    let (tx, rx) = mpsc::channel::<(bool, String)>();
-    let slug_bg = clean_slug.clone();
-    std::thread::spawn(move || {
-        let outcome = match Command::new(&bin_path).arg("apply").arg(&slug_bg).output() {
-            Ok(out) if out.status.success() => {
-                let first_line = String::from_utf8_lossy(&out.stdout)
-                    .lines()
-                    .find(|l| !l.trim().is_empty())
-                    .map(sanitize_display_text)
-                    .unwrap_or_default();
-                let msg = if first_line.is_empty() {
-                    format!("Active environment profile: {slug_bg}")
-                } else {
-                    first_line
-                };
-                (true, msg)
-            }
-            Ok(out) => {
-                let err_line = String::from_utf8_lossy(&out.stderr)
-                    .lines()
-                    .find(|l| !l.trim().is_empty())
-                    .map(sanitize_display_text)
-                    .unwrap_or_else(|| format!("mutara-profile exited with {}", out.status));
-                (false, format!("Profile '{slug_bg}' notice: {err_line}"))
-            }
-            Err(err) => (
-                false,
-                format!(
-                    "mutara-profile unavailable: {}",
-                    sanitize_display_text(&err.to_string())
-                ),
-            ),
-        };
-        let _ = tx.send(outcome);
-    });
-
-    let slug_apply = clean_slug;
-    let wk = Rc::downgrade(inner);
-    glib::timeout_add_local(Duration::from_millis(40), move || match rx.try_recv() {
-        Ok((applied_ok, msg)) => {
-            if let Some(rc) = wk.upgrade() {
-                {
-                    let mut st = rc.state.borrow_mut();
-                    if applied_ok {
-                        st.active_env_profile = Some(slug_apply.clone());
-                    }
-                    st.env_status_txt = msg;
-                }
-                refresh_settings_ui(&rc);
-            }
-            glib::ControlFlow::Break
-        }
-        Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
-        Err(mpsc::TryRecvError::Disconnected) => glib::ControlFlow::Break,
-    });
 }
 
 fn mark_draft_changed(st: &mut MutableSettingsState) {
@@ -787,7 +654,7 @@ fn reset_defaults_action(inner: &SettingsInner) {
 
 fn refresh_settings_ui(inner: &SettingsInner) {
     inner.syncing.set(true);
-    let (draft, saved, preserve_bak, has_err, warnings, active_prof, env_txt, tone, btxt, mtxt) = {
+    let (draft, saved, preserve_bak, has_err, warnings, env_txt, tone, btxt, mtxt) = {
         let st = inner.state.borrow();
         (
             st.draft.clone(),
@@ -795,7 +662,6 @@ fn refresh_settings_ui(inner: &SettingsInner) {
             st.preserve_existing_on_next_save,
             st.has_save_error,
             st.startup_warnings.clone(),
-            st.active_env_profile.clone(),
             st.env_status_txt.clone(),
             st.status_tone,
             st.status_badge_txt.clone(),
@@ -830,9 +696,6 @@ fn refresh_settings_ui(inner: &SettingsInner) {
     inner
         .theme_active_badge
         .set_state(BadgeTone::Info, "Mutara Dark — Slate");
-    for (slug, btn) in &inner.env_buttons {
-        set_active_cls(btn, active_prof.as_deref() == Some(*slug));
-    }
     inner.env_status_lbl.set_text(&env_txt);
     inner
         .env_status_lbl
@@ -896,17 +759,12 @@ fn wire_settings_controls(inner: &Rc<SettingsInner>) {
         });
     }
 
-    for (slug, btn) in &inner.env_buttons {
+    {
         let wk = Rc::downgrade(inner);
-        let target_slug = *slug;
-        btn.connect_clicked(move |_| {
-            let Some(rc) = wk.upgrade() else {
-                return;
-            };
-            if rc.syncing.get() {
-                return;
+        inner.open_sw_btn.connect_clicked(move |_| {
+            if let Some(rc) = wk.upgrade() {
+                (rc.callbacks.on_open_software_updates)();
             }
-            trigger_environment_profile(&rc, target_slug);
         });
     }
 

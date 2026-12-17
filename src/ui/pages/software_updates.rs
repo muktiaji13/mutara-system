@@ -1,0 +1,981 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Mukti
+//
+// Mutara Control Center v0.3.0 — Unified Software & Updates Module:
+// Real OS Environment Modes, Never-Auto-On Bluetooth Toggle, On-Demand APT Updater,
+// and Strictly Separated Developer Toolchains, Kali-Sec Packs & Waydroid Android (.apk) Tabs.
+
+use crate::system::software_updates::{
+    clamp_log_lines, read_persisted_os_mode, PackProbeState, SoftwareActionCompletion,
+    SoftwareActionRequest, SoftwareStateSnapshot, SoftwareUpdatesWorker,
+};
+use crate::ui::components::page_header::PageHeader;
+use crate::ui::components::status_badge::{BadgeTone, StatusBadge};
+use crate::utils::format::sanitize_display_text;
+use gtk4::glib;
+use gtk4::prelude::*;
+use mutara_tuner::sysadmin::{OsEnvMode, PackCategory, PackId, UpgradablePackage};
+use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
+use std::rc::Rc;
+use std::time::Duration;
+
+const MAX_DISPLAYED_APT_ROWS: usize = 160;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SoftwareSubTab {
+    SystemUpdates,
+    DeveloperToolchains,
+    KaliSecPacks,
+    AndroidSubsystem,
+}
+
+impl SoftwareSubTab {
+    pub const ALL: [SoftwareSubTab; 4] = [
+        SoftwareSubTab::SystemUpdates,
+        SoftwareSubTab::DeveloperToolchains,
+        SoftwareSubTab::KaliSecPacks,
+        SoftwareSubTab::AndroidSubsystem,
+    ];
+
+    pub fn stack_name(self) -> &'static str {
+        match self {
+            Self::SystemUpdates => "updates",
+            Self::DeveloperToolchains => "dev-toolchains",
+            Self::KaliSecPacks => "kali-sec",
+            Self::AndroidSubsystem => "android-apk",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::SystemUpdates => "System Updates (APT)",
+            Self::DeveloperToolchains => "Developer Toolchains",
+            Self::KaliSecPacks => "Kali-Sec Packs",
+            Self::AndroidSubsystem => "Android (.apk)",
+        }
+    }
+}
+
+struct PackCardWidgets {
+    id: PackId,
+    badge: StatusBadge,
+    action_btn: gtk4::Button,
+}
+
+struct MutableState {
+    active_mode: OsEnvMode,
+    bluetooth_active: bool,
+    active_tab: SoftwareSubTab,
+    upgradable: Vec<UpgradablePackage>,
+    packs: Vec<PackProbeState>,
+    job_in_flight: bool,
+    headline: String,
+    log_lines: VecDeque<String>,
+}
+
+struct SoftwareUpdatesInner {
+    worker: Rc<SoftwareUpdatesWorker>,
+    poll_active: Cell<bool>,
+    mode_buttons: [(OsEnvMode, gtk4::Button); 4],
+    mode_summary_lbl: gtk4::Label,
+    bt_badge: StatusBadge,
+    bt_toggle_btn: gtk4::Button,
+    tab_buttons: [(SoftwareSubTab, gtk4::Button); 4],
+    tab_stack: gtk4::Stack,
+    apt_status_badge: StatusBadge,
+    apt_summary_lbl: gtk4::Label,
+    apt_scan_btn: gtk4::Button,
+    apt_refresh_btn: gtk4::Button,
+    apt_upgrade_btn: gtk4::Button,
+    apt_list_box: gtk4::Box,
+    pack_cards: Vec<PackCardWidgets>,
+    android_runtime_badge: StatusBadge,
+    android_launch_btn: gtk4::Button,
+    android_stop_btn: gtk4::Button,
+    android_apk_btn: gtk4::Button,
+    log_card: gtk4::Box,
+    log_status_lbl: gtk4::Label,
+    log_close_btn: gtk4::Button,
+    log_buffer: gtk4::TextBuffer,
+    apk_chooser_hold: RefCell<Option<gtk4::FileChooserNative>>,
+    state: RefCell<MutableState>,
+}
+
+#[derive(Clone)]
+pub struct SoftwareUpdatesPage {
+    root: gtk4::Box,
+    inner: Rc<SoftwareUpdatesInner>,
+}
+
+impl SoftwareUpdatesPage {
+    pub fn new(worker: Rc<SoftwareUpdatesWorker>) -> Self {
+        let root = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
+        root.add_css_class("page-container");
+        root.set_hexpand(true);
+        root.set_vexpand(true);
+
+        let header = PageHeader::new_simple(
+            "Software & Updates",
+            "On-demand OS modes, APT updates, modular developer toolchains, Kali-Sec packs, and Waydroid Android (.apk).",
+        );
+        root.append(header.widget());
+
+        // 1. Top OS Environment Mode & Bluetooth On-Demand Bar
+        let top_card = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+        top_card.add_css_class("surface-card");
+        top_card.add_css_class("st-card");
+
+        let top_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        let mode_lbl = gtk4::Label::new(Some("OS MODE"));
+        mode_lbl.add_css_class("inspector-section-label");
+        mode_lbl.set_valign(gtk4::Align::Center);
+        top_row.append(&mode_lbl);
+
+        let mode_buttons: [(OsEnvMode, gtk4::Button); 4] = std::array::from_fn(|idx| {
+            let m = OsEnvMode::ALL[idx];
+            let btn = gtk4::Button::with_label(m.label());
+            btn.add_css_class("st-env-btn");
+            top_row.append(&btn);
+            (m, btn)
+        });
+
+        let top_spacer = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+        top_spacer.set_hexpand(true);
+        top_row.append(&top_spacer);
+
+        let bt_lbl = gtk4::Label::new(Some("BLUETOOTH"));
+        bt_lbl.add_css_class("inspector-section-label");
+        bt_lbl.set_valign(gtk4::Align::Center);
+        let bt_badge = StatusBadge::new(BadgeTone::Muted, true, "Off");
+        let bt_toggle_btn = gtk4::Button::with_label("Turn On");
+        bt_toggle_btn.add_css_class("btn-secondary");
+        top_row.append(&bt_lbl);
+        top_row.append(bt_badge.widget());
+        top_row.append(&bt_toggle_btn);
+        top_card.append(&top_row);
+
+        let init_mode = read_persisted_os_mode();
+        let mode_summary_lbl = gtk4::Label::new(Some(init_mode.summary()));
+        mode_summary_lbl.add_css_class("mono-xs-muted");
+        mode_summary_lbl.set_halign(gtk4::Align::Fill);
+        mode_summary_lbl.set_xalign(0.0);
+        mode_summary_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+        top_card.append(&mode_summary_lbl);
+        root.append(&top_card);
+
+        // 2. Segmented 4-Tab Bar
+        let tab_bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+        let tab_buttons: [(SoftwareSubTab, gtk4::Button); 4] = std::array::from_fn(|idx| {
+            let t = SoftwareSubTab::ALL[idx];
+            let btn = gtk4::Button::with_label(t.label());
+            btn.add_css_class("st-env-btn");
+            tab_bar.append(&btn);
+            (t, btn)
+        });
+        root.append(&tab_bar);
+
+        // 3. Scroll-Clamped Tab Stack (guarantees 900x600 / 560px min_h fit)
+        let tab_stack = gtk4::Stack::new();
+        tab_stack.set_hexpand(true);
+        tab_stack.set_vexpand(true);
+        tab_stack.set_hhomogeneous(false);
+        tab_stack.set_vhomogeneous(false);
+
+        let mut pack_cards = Vec::with_capacity(PackId::ALL.len());
+
+        // Tab A: System Updates (APT)
+        let updates_tab = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+        let apt_bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        apt_bar.add_css_class("surface-card");
+        apt_bar.add_css_class("st-card");
+
+        let apt_status_badge = StatusBadge::new(BadgeTone::Info, true, "Ready");
+        let apt_summary_lbl =
+            gtk4::Label::new(Some("On-demand APT updater (0 background auto-update timers)."));
+        apt_summary_lbl.add_css_class("label-sm-muted");
+        apt_summary_lbl.set_hexpand(true);
+        apt_summary_lbl.set_halign(gtk4::Align::Fill);
+        apt_summary_lbl.set_xalign(0.0);
+        apt_summary_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+
+        let apt_scan_btn = gtk4::Button::with_label("Scan Cached");
+        apt_scan_btn.add_css_class("btn-secondary");
+        let apt_refresh_btn = gtk4::Button::with_label("Check Updates");
+        apt_refresh_btn.add_css_class("btn-secondary");
+        let apt_upgrade_btn = gtk4::Button::with_label("Install All Updates");
+        apt_upgrade_btn.add_css_class("btn-primary");
+        apt_upgrade_btn.set_sensitive(false);
+
+        apt_bar.append(apt_status_badge.widget());
+        apt_bar.append(&apt_summary_lbl);
+        apt_bar.append(&apt_scan_btn);
+        apt_bar.append(&apt_refresh_btn);
+        apt_bar.append(&apt_upgrade_btn);
+        updates_tab.append(&apt_bar);
+
+        let apt_list_card = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+        apt_list_card.add_css_class("surface-card");
+        apt_list_card.add_css_class("st-card");
+        let apt_list_box = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+        apt_list_card.append(&apt_list_box);
+        updates_tab.append(&apt_list_card);
+        tab_stack.add_named(&updates_tab, Some(SoftwareSubTab::SystemUpdates.stack_name()));
+
+        // Tab B: Developer Toolchains (strictly DevRust, DevNode, DevPython, DevFlutter, DevAgy)
+        let dev_tab = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+        let dev_note = gtk4::Label::new(Some(
+            "Independent developer toolchains — installing a language never installs security or Android packages.",
+        ));
+        dev_note.add_css_class("mono-xs-muted");
+        dev_note.set_halign(gtk4::Align::Start);
+        dev_note.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+        dev_tab.append(&dev_note);
+
+        for pack in PackId::ALL
+            .into_iter()
+            .filter(|p| p.category() == PackCategory::DeveloperToolchain)
+        {
+            let (card_box, widgets) = build_pack_card(pack, "Install");
+            dev_tab.append(&card_box);
+            pack_cards.push(widgets);
+        }
+        tab_stack.add_named(
+            &dev_tab,
+            Some(SoftwareSubTab::DeveloperToolchains.stack_name()),
+        );
+
+        // Tab C: Kali-Sec Packs (strictly SecRecon, SecWeb, SecAudit)
+        let sec_tab = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+        let sec_note = gtk4::Label::new(Some(
+            "Modular Kali-inspired security assessment packs from Ubuntu Jammy repositories (isolated from Developer Toolchains).",
+        ));
+        sec_note.add_css_class("mono-xs-muted");
+        sec_note.set_halign(gtk4::Align::Start);
+        sec_note.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+        sec_tab.append(&sec_note);
+
+        for pack in PackId::ALL
+            .into_iter()
+            .filter(|p| p.category() == PackCategory::KaliSecPack)
+        {
+            let (card_box, widgets) = build_pack_card(pack, "Install Pack");
+            sec_tab.append(&card_box);
+            pack_cards.push(widgets);
+        }
+        tab_stack.add_named(&sec_tab, Some(SoftwareSubTab::KaliSecPacks.stack_name()));
+
+        // Tab D: Android (.apk) Subsystem (Waydroid + Cage X11 Bridge + Direct .apk Installer)
+        let android_tab = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+        let (android_pack_box, android_pack_widgets) =
+            build_pack_card(PackId::AndroidWaydroid, "Install Android Subsystem");
+        pack_cards.push(android_pack_widgets);
+        android_tab.append(&android_pack_box);
+
+        let android_ctrl_card = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+        android_ctrl_card.add_css_class("surface-card");
+        android_ctrl_card.add_css_class("st-card");
+
+        let actrl_top = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        let actrl_hdr = gtk4::Label::new(Some("CONTAINER SESSION & DIRECT .APK INSTALLER"));
+        actrl_hdr.add_css_class("inspector-section-label");
+        actrl_hdr.set_hexpand(true);
+        actrl_hdr.set_halign(gtk4::Align::Start);
+        let android_runtime_badge =
+            StatusBadge::new(BadgeTone::Muted, true, "Stopped (0 MB RAM)");
+        actrl_top.append(&actrl_hdr);
+        actrl_top.append(android_runtime_badge.widget());
+        android_ctrl_card.append(&actrl_top);
+
+        let actrl_desc = gtk4::Label::new(Some(
+            "Double-click any .apk file in Mutara Files or use Install .apk File below. Waydroid never auto-starts at boot and stops automatically on RAM Saver.",
+        ));
+        actrl_desc.add_css_class("label-sm-muted");
+        actrl_desc.set_halign(gtk4::Align::Start);
+        actrl_desc.set_xalign(0.0);
+        actrl_desc.set_wrap(true);
+        android_ctrl_card.append(&actrl_desc);
+
+        let actrl_btns = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        let android_launch_btn = gtk4::Button::with_label("Launch Android");
+        android_launch_btn.add_css_class("btn-primary");
+        let android_stop_btn = gtk4::Button::with_label("Stop Container");
+        android_stop_btn.add_css_class("btn-secondary");
+        let android_apk_btn = gtk4::Button::with_label("Install .apk File…");
+        android_apk_btn.add_css_class("btn-secondary");
+        actrl_btns.append(&android_launch_btn);
+        actrl_btns.append(&android_stop_btn);
+        actrl_btns.append(&android_apk_btn);
+        android_ctrl_card.append(&actrl_btns);
+        android_tab.append(&android_ctrl_card);
+
+        tab_stack.add_named(
+            &android_tab,
+            Some(SoftwareSubTab::AndroidSubsystem.stack_name()),
+        );
+
+        let content_scroll = gtk4::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk4::PolicyType::Never)
+            .vscrollbar_policy(gtk4::PolicyType::Automatic)
+            .propagate_natural_height(false)
+            .propagate_natural_width(false)
+            .hexpand(true)
+            .vexpand(true)
+            .child(&tab_stack)
+            .build();
+        root.append(&content_scroll);
+
+        // 4. Collapsible Live Output Log Drawer (flat hover-only close button)
+        let log_card = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+        log_card.add_css_class("surface-card");
+        log_card.add_css_class("st-card");
+        log_card.set_visible(false);
+
+        let log_hdr_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        let log_hdr_lbl = gtk4::Label::new(Some("EXECUTION LOG"));
+        log_hdr_lbl.add_css_class("inspector-section-label");
+        let log_status_lbl = gtk4::Label::new(None);
+        log_status_lbl.add_css_class("mono-xs-muted");
+        log_status_lbl.set_hexpand(true);
+        log_status_lbl.set_halign(gtk4::Align::Fill);
+        log_status_lbl.set_xalign(0.0);
+        log_status_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+
+        let log_close_btn = gtk4::Button::from_icon_name("window-close-symbolic");
+        log_close_btn.add_css_class("mutara-flat-close");
+        log_close_btn.set_tooltip_text(Some("Hide Execution Log"));
+
+        log_hdr_row.append(&log_hdr_lbl);
+        log_hdr_row.append(&log_status_lbl);
+        log_hdr_row.append(&log_close_btn);
+        log_card.append(&log_hdr_row);
+
+        let log_buffer = gtk4::TextBuffer::new(None);
+        let log_view = gtk4::TextView::with_buffer(&log_buffer);
+        log_view.add_css_class("sm-source-view");
+        log_view.set_editable(false);
+        log_view.set_cursor_visible(false);
+        log_view.set_monospace(true);
+        log_view.set_wrap_mode(gtk4::WrapMode::WordChar);
+
+        let log_scroll = gtk4::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk4::PolicyType::Never)
+            .vscrollbar_policy(gtk4::PolicyType::Automatic)
+            .height_request(96)
+            .hexpand(true)
+            .vexpand(false)
+            .child(&log_view)
+            .build();
+        log_card.append(&log_scroll);
+        root.append(&log_card);
+
+        let inner = Rc::new(SoftwareUpdatesInner {
+            worker,
+            poll_active: Cell::new(false),
+            mode_buttons,
+            mode_summary_lbl,
+            bt_badge,
+            bt_toggle_btn,
+            tab_buttons,
+            tab_stack,
+            apt_status_badge,
+            apt_summary_lbl,
+            apt_scan_btn,
+            apt_refresh_btn,
+            apt_upgrade_btn,
+            apt_list_box,
+            pack_cards,
+            android_runtime_badge,
+            android_launch_btn,
+            android_stop_btn,
+            android_apk_btn,
+            log_card,
+            log_status_lbl,
+            log_close_btn,
+            log_buffer,
+            apk_chooser_hold: RefCell::new(None),
+            state: RefCell::new(MutableState {
+                active_mode: init_mode,
+                bluetooth_active: false,
+                active_tab: SoftwareSubTab::SystemUpdates,
+                upgradable: Vec::new(),
+                packs: Vec::new(),
+                job_in_flight: false,
+                headline: "Ready — click Scan Cached or Check Updates.".to_string(),
+                log_lines: VecDeque::new(),
+            }),
+        });
+
+        wire_controls(&inner);
+        sync_ui(&inner);
+
+        Self { root, inner }
+    }
+
+    pub fn widget(&self) -> &gtk4::Box {
+        &self.root
+    }
+
+    pub fn request_initial_scan(&self) {
+        dispatch_action(&self.inner, SoftwareActionRequest::ScanState, "Scanning cached APT packages & modular pack states…");
+    }
+
+    pub fn release_inactive_buffers(&self) {
+        let busy = self.inner.state.borrow().job_in_flight;
+        if busy {
+            return;
+        }
+        {
+            let mut st = self.inner.state.borrow_mut();
+            st.upgradable.clear();
+            st.upgradable.shrink_to_fit();
+            st.log_lines.clear();
+            st.log_lines.shrink_to_fit();
+        }
+        self.inner.log_buffer.set_text("");
+        self.inner.log_card.set_visible(false);
+        clear_box_children(&self.inner.apt_list_box);
+    }
+
+    pub fn active_mode_for_test(&self) -> OsEnvMode {
+        self.inner.state.borrow().active_mode
+    }
+
+    pub fn is_bluetooth_active_for_test(&self) -> bool {
+        self.inner.state.borrow().bluetooth_active
+    }
+
+    pub fn active_tab_for_test(&self) -> SoftwareSubTab {
+        self.inner.state.borrow().active_tab
+    }
+
+    pub fn select_tab_for_test(&self, tab: SoftwareSubTab) {
+        self.inner.state.borrow_mut().active_tab = tab;
+        sync_ui(&self.inner);
+    }
+
+    pub fn visible_pack_cards_for_test(&self) -> Vec<PackId> {
+        let tab = self.inner.state.borrow().active_tab;
+        let target_cat = match tab {
+            SoftwareSubTab::SystemUpdates => return Vec::new(),
+            SoftwareSubTab::DeveloperToolchains => PackCategory::DeveloperToolchain,
+            SoftwareSubTab::KaliSecPacks => PackCategory::KaliSecPack,
+            SoftwareSubTab::AndroidSubsystem => PackCategory::AndroidSubsystem,
+        };
+        self.inner
+            .pack_cards
+            .iter()
+            .filter(|c| c.id.category() == target_cat)
+            .map(|c| c.id)
+            .collect()
+    }
+
+    pub fn upgradable_count_for_test(&self) -> usize {
+        self.inner.state.borrow().upgradable.len()
+    }
+
+    pub fn is_job_in_flight_for_test(&self) -> bool {
+        self.inner.state.borrow().job_in_flight
+    }
+
+    pub fn trigger_scan_cached_updates_for_test(&self) {
+        dispatch_action(&self.inner, SoftwareActionRequest::ScanState, "Scanning cached APT package state…");
+    }
+
+    pub fn trigger_mode_for_test(&self, mode: OsEnvMode) {
+        dispatch_action(
+            &self.inner,
+            SoftwareActionRequest::ApplyMode(mode),
+            &format!("Applying '{}' environment mode…", mode.label()),
+        );
+    }
+
+    pub fn trigger_bluetooth_for_test(&self, enable: bool) {
+        let msg = if enable {
+            "Activating Bluetooth service…"
+        } else {
+            "Stopping Bluetooth service and blocking radio…"
+        };
+        dispatch_action(&self.inner, SoftwareActionRequest::SetBluetooth(enable), msg);
+    }
+
+    pub fn trigger_install_pack_for_test(&self, pack: PackId) {
+        dispatch_action(
+            &self.inner,
+            SoftwareActionRequest::InstallPack(pack),
+            &format!("Installing '{}'…", pack.title()),
+        );
+    }
+}
+
+fn build_pack_card(pack: PackId, default_action_label: &str) -> (gtk4::Box, PackCardWidgets) {
+    let card = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+    card.add_css_class("surface-card");
+    card.add_css_class("st-card");
+
+    let top_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    let title_lbl = gtk4::Label::new(Some(pack.title()));
+    title_lbl.add_css_class("card-title");
+    title_lbl.set_hexpand(true);
+    title_lbl.set_halign(gtk4::Align::Start);
+    title_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+
+    let badge = StatusBadge::new(BadgeTone::Muted, true, "Available");
+    let action_btn = gtk4::Button::with_label(default_action_label);
+    action_btn.add_css_class("btn-secondary");
+
+    top_row.append(&title_lbl);
+    top_row.append(badge.widget());
+    top_row.append(&action_btn);
+    card.append(&top_row);
+
+    let desc_lbl = gtk4::Label::new(Some(pack.description()));
+    desc_lbl.add_css_class("label-sm-muted");
+    desc_lbl.set_halign(gtk4::Align::Start);
+    desc_lbl.set_xalign(0.0);
+    desc_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+    card.append(&desc_lbl);
+
+    let tools_txt = format!("Includes: {}", pack.included_tools().join(", "));
+    let tools_lbl = gtk4::Label::new(Some(&tools_txt));
+    tools_lbl.add_css_class("mono-xs-muted");
+    tools_lbl.set_halign(gtk4::Align::Start);
+    tools_lbl.set_xalign(0.0);
+    tools_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+    card.append(&tools_lbl);
+
+    (
+        card,
+        PackCardWidgets {
+            id: pack,
+            badge,
+            action_btn,
+        },
+    )
+}
+
+fn wire_controls(inner: &Rc<SoftwareUpdatesInner>) {
+    for (mode, btn) in &inner.mode_buttons {
+        let m = *mode;
+        let wk = Rc::downgrade(inner);
+        btn.connect_clicked(move |_| {
+            if let Some(rc) = wk.upgrade() {
+                dispatch_action(
+                    &rc,
+                    SoftwareActionRequest::ApplyMode(m),
+                    &format!("Applying '{}' environment mode…", m.label()),
+                );
+            }
+        });
+    }
+
+    {
+        let wk = Rc::downgrade(inner);
+        inner.bt_toggle_btn.connect_clicked(move |_| {
+            if let Some(rc) = wk.upgrade() {
+                let target_on = !rc.state.borrow().bluetooth_active;
+                let msg = if target_on {
+                    "Activating Bluetooth service…"
+                } else {
+                    "Stopping Bluetooth service…"
+                };
+                dispatch_action(&rc, SoftwareActionRequest::SetBluetooth(target_on), msg);
+            }
+        });
+    }
+
+    for (tab, btn) in &inner.tab_buttons {
+        let t = *tab;
+        let wk = Rc::downgrade(inner);
+        btn.connect_clicked(move |_| {
+            if let Some(rc) = wk.upgrade() {
+                rc.state.borrow_mut().active_tab = t;
+                sync_ui(&rc);
+            }
+        });
+    }
+
+    {
+        let wk = Rc::downgrade(inner);
+        inner.apt_scan_btn.connect_clicked(move |_| {
+            if let Some(rc) = wk.upgrade() {
+                dispatch_action(
+                    &rc,
+                    SoftwareActionRequest::ScanState,
+                    "Scanning cached APT package lists…",
+                );
+            }
+        });
+    }
+
+    {
+        let wk = Rc::downgrade(inner);
+        inner.apt_refresh_btn.connect_clicked(move |_| {
+            if let Some(rc) = wk.upgrade() {
+                dispatch_action(
+                    &rc,
+                    SoftwareActionRequest::RefreshAptAndScan,
+                    "Refreshing APT repositories via Polkit…",
+                );
+            }
+        });
+    }
+
+    {
+        let wk = Rc::downgrade(inner);
+        inner.apt_upgrade_btn.connect_clicked(move |_| {
+            if let Some(rc) = wk.upgrade() {
+                dispatch_action(
+                    &rc,
+                    SoftwareActionRequest::UpgradeAllApt,
+                    "Installing available APT package updates…",
+                );
+            }
+        });
+    }
+
+    for card in &inner.pack_cards {
+        let pack = card.id;
+        let wk = Rc::downgrade(inner);
+        card.action_btn.connect_clicked(move |_| {
+            if let Some(rc) = wk.upgrade() {
+                dispatch_action(
+                    &rc,
+                    SoftwareActionRequest::InstallPack(pack),
+                    &format!("Installing '{}'…", pack.title()),
+                );
+            }
+        });
+    }
+
+    {
+        let wk = Rc::downgrade(inner);
+        inner.android_launch_btn.connect_clicked(move |_| {
+            if let Some(rc) = wk.upgrade() {
+                dispatch_action(
+                    &rc,
+                    SoftwareActionRequest::AndroidControl { launch: true },
+                    "Launching Waydroid Android inside Cage X11 window…",
+                );
+            }
+        });
+    }
+
+    {
+        let wk = Rc::downgrade(inner);
+        inner.android_stop_btn.connect_clicked(move |_| {
+            if let Some(rc) = wk.upgrade() {
+                dispatch_action(
+                    &rc,
+                    SoftwareActionRequest::AndroidControl { launch: false },
+                    "Stopping Waydroid Android container…",
+                );
+            }
+        });
+    }
+
+    {
+        let wk = Rc::downgrade(inner);
+        inner.android_apk_btn.connect_clicked(move |btn| {
+            let Some(rc) = wk.upgrade() else {
+                return;
+            };
+            let parent_win = btn
+                .root()
+                .and_then(|r| r.downcast::<gtk4::Window>().ok());
+            let chooser = gtk4::FileChooserNative::new(
+                Some("Select Android Package (.apk)"),
+                parent_win.as_ref(),
+                gtk4::FileChooserAction::Open,
+                Some("Install .apk"),
+                Some("Cancel"),
+            );
+            let apk_filter = gtk4::FileFilter::new();
+            apk_filter.set_name(Some("Android Package (*.apk)"));
+            apk_filter.add_pattern("*.apk");
+            apk_filter.add_mime_type("application/vnd.android.package-archive");
+            chooser.add_filter(&apk_filter);
+
+            let wk_resp = Rc::downgrade(&rc);
+            chooser.connect_response(move |dlg, resp| {
+                if let Some(rc_inner) = wk_resp.upgrade() {
+                    if resp == gtk4::ResponseType::Accept {
+                        if let Some(gfile) = dlg.file() {
+                            if let Some(path) = gfile.path() {
+                                dispatch_action(
+                                    &rc_inner,
+                                    SoftwareActionRequest::InstallApk(path),
+                                    "Installing Android .apk into Waydroid…",
+                                );
+                            }
+                        }
+                    }
+                    let _ = rc_inner.apk_chooser_hold.borrow_mut().take();
+                }
+            });
+            *rc.apk_chooser_hold.borrow_mut() = Some(chooser.clone());
+            chooser.show();
+        });
+    }
+
+    {
+        let wk = Rc::downgrade(inner);
+        inner.log_close_btn.connect_clicked(move |_| {
+            if let Some(rc) = wk.upgrade() {
+                if !rc.state.borrow().job_in_flight {
+                    rc.log_card.set_visible(false);
+                }
+            }
+        });
+    }
+}
+
+fn dispatch_action(
+    inner: &Rc<SoftwareUpdatesInner>,
+    req: SoftwareActionRequest,
+    status_msg: &str,
+) {
+    let show_log = !matches!(req, SoftwareActionRequest::ScanState);
+    if !inner.worker.dispatch(req) {
+        return;
+    }
+    {
+        let mut st = inner.state.borrow_mut();
+        st.job_in_flight = true;
+        st.headline = status_msg.to_string();
+    }
+    if show_log {
+        inner.log_status_lbl.set_text(status_msg);
+        inner.log_card.set_visible(true);
+    }
+    sync_ui(inner);
+
+    if inner.poll_active.get() {
+        return;
+    }
+    inner.poll_active.set(true);
+    let wk = Rc::downgrade(inner);
+    glib::timeout_add_local(Duration::from_millis(40), move || {
+        let Some(rc) = wk.upgrade() else {
+            return glib::ControlFlow::Break;
+        };
+        if let Some(done) = rc.worker.try_recv() {
+            rc.poll_active.set(false);
+            apply_completion(&rc, done);
+            return glib::ControlFlow::Break;
+        }
+        if !rc.worker.is_busy() {
+            rc.poll_active.set(false);
+            rc.state.borrow_mut().job_in_flight = false;
+            sync_ui(&rc);
+            return glib::ControlFlow::Break;
+        }
+        glib::ControlFlow::Continue
+    });
+}
+
+fn apply_completion(inner: &Rc<SoftwareUpdatesInner>, done: SoftwareActionCompletion) {
+    let SoftwareStateSnapshot {
+        active_mode,
+        bluetooth_active,
+        upgradable,
+        packs,
+    } = done.snapshot;
+
+    let rendered_log = {
+        let mut st = inner.state.borrow_mut();
+        st.active_mode = active_mode;
+        st.bluetooth_active = bluetooth_active;
+        st.upgradable = upgradable;
+        st.packs = packs;
+        st.job_in_flight = false;
+        st.headline = done.headline.clone();
+        if done.log_output.trim().is_empty() {
+            clamp_log_lines(&mut st.log_lines, &done.headline)
+        } else {
+            clamp_log_lines(&mut st.log_lines, &done.log_output)
+        }
+    };
+
+    inner.log_buffer.set_text(&rendered_log);
+    inner.log_status_lbl.set_text(&done.headline);
+    if done.open_log_drawer {
+        inner.log_card.set_visible(true);
+    }
+    rebuild_apt_rows(inner);
+    sync_ui(inner);
+}
+
+fn clear_box_children(container: &gtk4::Box) {
+    while let Some(child) = container.first_child() {
+        container.remove(&child);
+    }
+}
+
+fn rebuild_apt_rows(inner: &SoftwareUpdatesInner) {
+    clear_box_children(&inner.apt_list_box);
+    let pkgs = inner.state.borrow().upgradable.clone();
+
+    if pkgs.is_empty() {
+        let empty_lbl = gtk4::Label::new(Some(
+            "All installed packages are up to date with cached APT repositories.",
+        ));
+        empty_lbl.add_css_class("label-sm-muted");
+        empty_lbl.set_halign(gtk4::Align::Start);
+        empty_lbl.set_margin_top(4);
+        empty_lbl.set_margin_bottom(4);
+        inner.apt_list_box.append(&empty_lbl);
+        return;
+    }
+
+    for pkg in pkgs.iter().take(MAX_DISPLAYED_APT_ROWS) {
+        let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        row.add_css_class("st-interval-row");
+
+        let name_lbl = gtk4::Label::new(Some(&sanitize_display_text(&pkg.name)));
+        name_lbl.add_css_class("mono-sm");
+        name_lbl.set_halign(gtk4::Align::Start);
+        name_lbl.set_width_chars(18);
+        name_lbl.set_max_width_chars(26);
+        name_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+
+        let ver_txt = format!(
+            "{} -> {}",
+            sanitize_display_text(&pkg.installed_version),
+            sanitize_display_text(&pkg.candidate_version)
+        );
+        let ver_lbl = gtk4::Label::new(Some(&ver_txt));
+        ver_lbl.add_css_class("mono-xs-muted");
+        ver_lbl.set_hexpand(true);
+        ver_lbl.set_halign(gtk4::Align::Fill);
+        ver_lbl.set_xalign(0.0);
+        ver_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+
+        let badge = if pkg.is_security {
+            StatusBadge::new(BadgeTone::Warning, true, "Security")
+        } else {
+            StatusBadge::new(BadgeTone::Info, true, "Update")
+        };
+
+        row.append(&name_lbl);
+        row.append(&ver_lbl);
+        row.append(badge.widget());
+        inner.apt_list_box.append(&row);
+    }
+}
+
+fn set_active_cls(btn: &gtk4::Button, active: bool) {
+    if active {
+        btn.add_css_class("active");
+    } else {
+        btn.remove_css_class("active");
+    }
+}
+
+fn sync_ui(inner: &SoftwareUpdatesInner) {
+    let (active_mode, bt_on, active_tab, upg_count, sec_count, busy, headline, packs) = {
+        let st = inner.state.borrow();
+        let sec = st.upgradable.iter().filter(|p| p.is_security).count();
+        (
+            st.active_mode,
+            st.bluetooth_active,
+            st.active_tab,
+            st.upgradable.len(),
+            sec,
+            st.job_in_flight,
+            st.headline.clone(),
+            st.packs.clone(),
+        )
+    };
+
+    for (m, btn) in &inner.mode_buttons {
+        set_active_cls(btn, *m == active_mode);
+        btn.set_sensitive(!busy);
+    }
+    inner.mode_summary_lbl.set_text(active_mode.summary());
+
+    if bt_on {
+        inner.bt_badge.set_state(BadgeTone::Info, "Active");
+        inner.bt_toggle_btn.set_label("Turn Off");
+    } else {
+        inner.bt_badge.set_state(BadgeTone::Muted, "Off");
+        inner.bt_toggle_btn.set_label("Turn On");
+    }
+    inner.bt_toggle_btn.set_sensitive(!busy);
+
+    for (t, btn) in &inner.tab_buttons {
+        set_active_cls(btn, *t == active_tab);
+    }
+    inner.tab_stack.set_visible_child_name(active_tab.stack_name());
+
+    if busy {
+        inner.apt_status_badge.set_state(BadgeTone::Info, "Working…");
+    } else if upg_count == 0 {
+        inner
+            .apt_status_badge
+            .set_state(BadgeTone::Success, "Up to Date");
+    } else if sec_count > 0 {
+        inner
+            .apt_status_badge
+            .set_state(BadgeTone::Warning, &format!("{upg_count} Updates ({sec_count} Sec)"));
+    } else {
+        inner
+            .apt_status_badge
+            .set_state(BadgeTone::Info, &format!("{upg_count} Updates"));
+    }
+    inner.apt_summary_lbl.set_text(&headline);
+    inner.apt_scan_btn.set_sensitive(!busy);
+    inner.apt_refresh_btn.set_sensitive(!busy);
+    inner.apt_upgrade_btn.set_sensitive(!busy && upg_count > 0);
+    inner.log_close_btn.set_sensitive(!busy);
+
+    let mut android_installed = false;
+    let mut android_running = false;
+
+    for card in &inner.pack_cards {
+        let probe = packs.iter().find(|p| p.id == card.id);
+        match probe {
+            Some(p) if p.fully_installed => {
+                card.badge.set_state(BadgeTone::Success, "Installed");
+                card.action_btn.set_label("Reinstall");
+                if card.id == PackId::AndroidWaydroid {
+                    android_installed = true;
+                    android_running = p.android_running;
+                }
+            }
+            Some(p) if p.installed_count > 0 => {
+                card.badge.set_state(
+                    BadgeTone::Info,
+                    &format!("{}/{} Tools", p.installed_count, p.total_count),
+                );
+            }
+            _ => {
+                card.badge.set_state(BadgeTone::Muted, "Available");
+            }
+        }
+        card.action_btn.set_sensitive(!busy);
+    }
+
+    if !android_installed {
+        inner
+            .android_runtime_badge
+            .set_state(BadgeTone::Muted, "Not Installed");
+    } else if android_running {
+        inner
+            .android_runtime_badge
+            .set_state(BadgeTone::Success, "Running");
+    } else {
+        inner
+            .android_runtime_badge
+            .set_state(BadgeTone::Muted, "Stopped (0 MB RAM)");
+    }
+    inner
+        .android_launch_btn
+        .set_sensitive(!busy && android_installed);
+    inner
+        .android_stop_btn
+        .set_sensitive(!busy && android_installed);
+    inner
+        .android_apk_btn
+        .set_sensitive(!busy && android_installed);
+}

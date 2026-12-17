@@ -57,11 +57,12 @@ pub enum PageId {
     SystemCare,
     BackupRecovery,
     SystemTuner,
+    SoftwareUpdates,
     Settings,
 }
 
 impl PageId {
-    pub const CORE_MODULES: [PageId; 9] = [
+    pub const CORE_MODULES: [PageId; 10] = [
         PageId::Dashboard,
         PageId::DeviceHealth,
         PageId::TaskManager,
@@ -71,9 +72,10 @@ impl PageId {
         PageId::SystemCare,
         PageId::BackupRecovery,
         PageId::SystemTuner,
+        PageId::SoftwareUpdates,
     ];
 
-    pub const ALL_NAV: [PageId; 10] = [
+    pub const ALL_NAV: [PageId; 11] = [
         PageId::Dashboard,
         PageId::DeviceHealth,
         PageId::TaskManager,
@@ -83,6 +85,7 @@ impl PageId {
         PageId::SystemCare,
         PageId::BackupRecovery,
         PageId::SystemTuner,
+        PageId::SoftwareUpdates,
         PageId::Settings,
     ];
 
@@ -97,6 +100,7 @@ impl PageId {
             Self::SystemCare => "system-care",
             Self::BackupRecovery => "backup-recovery",
             Self::SystemTuner => "system-tuner",
+            Self::SoftwareUpdates => "software-updates",
             Self::Settings => "settings",
         }
     }
@@ -116,6 +120,7 @@ impl PageId {
             Self::SystemCare => "System Care",
             Self::BackupRecovery => "Backup & Recovery",
             Self::SystemTuner => "System Tuner",
+            Self::SoftwareUpdates => "Software & Updates",
             Self::Settings => "Settings",
         }
     }
@@ -131,6 +136,7 @@ impl PageId {
             Self::SystemCare => IconName::Build,
             Self::BackupRecovery => IconName::Backup,
             Self::SystemTuner => IconName::DeveloperBoard,
+            Self::SoftwareUpdates => IconName::Update,
             Self::Settings => IconName::Settings,
         }
     }
@@ -187,10 +193,11 @@ mod tests {
 
     #[test]
     fn page_ids_preserve_core_modules_plus_separate_settings_route() {
-        assert_eq!(PageId::CORE_MODULES.len(), 9);
+        assert_eq!(PageId::CORE_MODULES.len(), 10);
         assert!(PageId::CORE_MODULES.iter().all(|p| p.is_core_module()));
-        assert_eq!(PageId::ALL_NAV.len(), 10);
-        assert_eq!(PageId::ALL_NAV[9], PageId::Settings);
+        assert!(PageId::CORE_MODULES.contains(&PageId::SoftwareUpdates));
+        assert_eq!(PageId::ALL_NAV.len(), 11);
+        assert_eq!(PageId::ALL_NAV[10], PageId::Settings);
         assert!(!PageId::Settings.is_core_module());
 
         for page in PageId::ALL_NAV {

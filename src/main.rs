@@ -40,7 +40,7 @@ mod tests {
     #[test]
     fn cargo_and_application_metadata_are_consistent() {
         assert_eq!(env!("CARGO_PKG_NAME"), "mutara-control-center");
-        assert_eq!(env!("CARGO_PKG_VERSION"), "0.2.0");
+        assert_eq!(env!("CARGO_PKG_VERSION"), "0.3.0");
         assert_eq!(env!("CARGO_PKG_LICENSE"), "GPL-3.0-or-later");
         assert_eq!(
             env!("CARGO_PKG_AUTHORS"),
@@ -110,6 +110,10 @@ mod tests {
             Some(std::path::Path::new("/tmp/v020-cc-tm.png"))
         );
         assert!(parse_launch_options(["--page", "unknown-module"]).is_err());
+        let sw = parse_launch_options(["--page", "software-updates"])
+            .expect("software-updates valid")
+            .expect("non-help");
+        assert_eq!(sw.initial_page, Some(PageId::SoftwareUpdates));
     }
 
     #[test]

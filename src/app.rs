@@ -50,7 +50,7 @@ where
                      OPTIONS:\n  \
                        --page <slug>              Open directly on module (dashboard, device-health, task-manager,\n                             \
                                                   storage-analyzer, network-monitor, startup-manager, system-care,\n                             \
-                                                  backup-recovery, system-tuner, settings)\n  \
+                                                  backup-recovery, system-tuner, software-updates, settings)\n  \
                        --window-size <WxH>        Set unmaximized window dimensions (e.g. 1120x700 or 900x600)\n  \
                        --no-maximize              Open unmaximized at default or requested window size\n  \
                        --screenshot-out <path>    Render live GTK4 Cairo PNG screenshot and exit 0\n  \

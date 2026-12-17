@@ -13,6 +13,7 @@ use crate::system::current_time_hms;
 use crate::system::host::{collect_host_summary, HostSummary};
 use crate::system::network_monitor::{NetworkMonitorSnapshot, NetworkMonitorWorker};
 use crate::system::process::ProcessRefreshWorker;
+use crate::system::software_updates::SoftwareUpdatesWorker;
 use crate::system::startup::{StartupActionRequest, StartupWorker, StartupWorkerEvent};
 use crate::system::storage::collect_mounted_volumes;
 use crate::system::storage_scan::{ScanOptions, ScanWorkerEvent, StorageScanWorker};
@@ -25,6 +26,7 @@ use crate::ui::pages::{
     device_health::DeviceHealthPage,
     network_monitor::NetworkMonitorPage,
     settings::{SettingsPage, SettingsPageCallbacks},
+    software_updates::SoftwareUpdatesPage,
     startup_manager::StartupManagerPage,
     storage_analyzer::StorageAnalyzerPage,
     system_care::SystemCarePage,
@@ -111,6 +113,7 @@ struct LazyPageRegistry {
     system_care_worker: Rc<SystemCareWorker>,
     backup_recovery_worker: Rc<BackupRecoveryWorker>,
     tuner_worker: Rc<SystemTunerWorker>,
+    software_updates_worker: Rc<SoftwareUpdatesWorker>,
     net_ctrl: Rc<RefCell<NetControlState>>,
     timers_weak: Weak<RefCell<ActiveTimers>>,
     stack_weak: glib::WeakRef<gtk4::Stack>,
@@ -123,6 +126,7 @@ struct LazyPageRegistry {
     system_care: Rc<RefCell<Option<SystemCarePage>>>,
     backup_recovery: Rc<RefCell<Option<BackupRecoveryPage>>>,
     system_tuner: Rc<RefCell<Option<SystemTunerPage>>>,
+    software_updates: Rc<RefCell<Option<SoftwareUpdatesPage>>>,
     settings: Rc<RefCell<Option<SettingsPage>>>,
     containers: HashMap<PageId, gtk4::Box>,
     built: HashMap<PageId, bool>,
@@ -707,6 +711,11 @@ impl LazyPageRegistry {
                 slot_box.append(tuner_page.widget());
                 *self.system_tuner.borrow_mut() = Some(tuner_page);
             }
+            PageId::SoftwareUpdates => {
+                let sw_page = SoftwareUpdatesPage::new(self.software_updates_worker.clone());
+                slot_box.append(sw_page.widget());
+                *self.software_updates.borrow_mut() = Some(sw_page);
+            }
             PageId::Settings => {
                 let cfg_path_display = self
                     .config_dir_override
@@ -774,6 +783,13 @@ impl LazyPageRegistry {
                     apply_runtime_config_weak(&runtime_ctx_discard, &saved_cfg);
                 });
 
+                let stack_open_sw = self.stack_weak.clone();
+                let on_open_software_updates: Rc<dyn Fn()> = Rc::new(move || {
+                    if let Some(stk) = stack_open_sw.upgrade() {
+                        stk.set_visible_child_name(PageId::SoftwareUpdates.stack_name());
+                    }
+                });
+
                 let st_page = SettingsPage::new(
                     self.startup_report.borrow().clone(),
                     self.disk_saved_config.borrow().clone(),
@@ -784,6 +800,7 @@ impl LazyPageRegistry {
                         on_preview_theme,
                         on_apply_and_save,
                         on_discard_to_saved,
+                        on_open_software_updates,
                     },
                 );
                 slot_box.append(st_page.widget());
@@ -927,6 +944,7 @@ pub struct MutaraShell {
     system_care_slot: Rc<RefCell<Option<SystemCarePage>>>,
     backup_recovery_slot: Rc<RefCell<Option<BackupRecoveryPage>>>,
     system_tuner_slot: Rc<RefCell<Option<SystemTunerPage>>>,
+    software_updates_slot: Rc<RefCell<Option<SoftwareUpdatesPage>>>,
     settings_slot: Rc<RefCell<Option<SettingsPage>>>,
 }
 
@@ -999,6 +1017,8 @@ impl MutaraShell {
         let backup_recovery_slot: Rc<RefCell<Option<BackupRecoveryPage>>> =
             Rc::new(RefCell::new(None));
         let system_tuner_slot: Rc<RefCell<Option<SystemTunerPage>>> = Rc::new(RefCell::new(None));
+        let software_updates_slot: Rc<RefCell<Option<SoftwareUpdatesPage>>> =
+            Rc::new(RefCell::new(None));
         let settings_slot: Rc<RefCell<Option<SettingsPage>>> = Rc::new(RefCell::new(None));
         let net_ctrl = Rc::new(RefCell::new(NetControlState {
             live_enabled: true,
@@ -1114,6 +1134,7 @@ impl MutaraShell {
         }));
 
         let tu_drain_id = register_tuner_receiver(tuner_for_worker, tu_rx);
+        let software_updates_worker = Rc::new(SoftwareUpdatesWorker::new());
 
         let collector_dash_manual = collector.clone();
         let dash_manual = Rc::downgrade(&dashboard_slot);
@@ -1163,6 +1184,7 @@ impl MutaraShell {
             system_care_worker: system_care_worker.clone(),
             backup_recovery_worker: backup_recovery_worker.clone(),
             tuner_worker: tuner_worker.clone(),
+            software_updates_worker: software_updates_worker.clone(),
             net_ctrl: net_ctrl.clone(),
             timers_weak: Rc::downgrade(&timers),
             stack_weak: stack.downgrade(),
@@ -1175,6 +1197,7 @@ impl MutaraShell {
             system_care: system_care_slot.clone(),
             backup_recovery: backup_recovery_slot.clone(),
             system_tuner: system_tuner_slot.clone(),
+            software_updates: software_updates_slot.clone(),
             settings: settings_slot.clone(),
             containers,
             built,
@@ -1217,6 +1240,9 @@ impl MutaraShell {
         let br_for_notify = backup_recovery_slot.clone();
         let tuner_worker_for_notify = tuner_worker.clone();
         let tuner_for_notify = system_tuner_slot.clone();
+        let sw_worker_for_notify = software_updates_worker.clone();
+        let sw_for_notify = software_updates_slot.clone();
+        let st_for_notify = settings_slot.clone();
         let init_dashboard_interval = clean_cfg.refresh.dashboard_secs.max(1);
         let prev_active_cell = Rc::new(Cell::new(PageId::Dashboard));
 
@@ -1286,10 +1312,18 @@ impl MutaraShell {
                     }
                 }
             }
+            if active != PageId::SoftwareUpdates && prev_active == PageId::SoftwareUpdates {
+                if let Some(sw) = sw_for_notify.borrow().as_ref() {
+                    sw.release_inactive_buffers();
+                }
+            }
             if prev_active != active
                 && matches!(
                     prev_active,
-                    PageId::TaskManager | PageId::StorageAnalyzer | PageId::SystemCare
+                    PageId::TaskManager
+                        | PageId::StorageAnalyzer
+                        | PageId::SystemCare
+                        | PageId::SoftwareUpdates
                 )
             {
                 trim_process_heap();
@@ -1394,6 +1428,16 @@ impl MutaraShell {
                         }
                     }
                 }
+                PageId::SoftwareUpdates if !sw_worker_for_notify.is_busy() => {
+                    if let Some(p) = sw_for_notify.borrow().as_ref() {
+                        p.request_initial_scan();
+                    }
+                }
+                PageId::Settings => {
+                    if let Some(st) = st_for_notify.borrow().as_ref() {
+                        st.refresh_active_mode_summary();
+                    }
+                }
                 _ => {}
             }
         });
@@ -1431,6 +1475,7 @@ impl MutaraShell {
             system_care_slot,
             backup_recovery_slot,
             system_tuner_slot,
+            software_updates_slot,
             settings_slot,
         }
     }
@@ -1501,6 +1546,10 @@ impl MutaraShell {
 
     pub fn system_tuner_page(&self) -> Option<SystemTunerPage> {
         self.system_tuner_slot.borrow().clone()
+    }
+
+    pub fn software_updates_page(&self) -> Option<SoftwareUpdatesPage> {
+        self.software_updates_slot.borrow().clone()
     }
 
     pub fn set_tuner_paths_for_test(&self, custom: mutara_tuner::paths::TunerPaths) {

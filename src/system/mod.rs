@@ -10,6 +10,7 @@ pub mod memory;
 pub mod network;
 pub mod network_monitor;
 pub mod process;
+pub mod software_updates;
 pub mod startup;
 pub mod storage;
 pub mod storage_scan;

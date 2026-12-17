@@ -54,6 +54,7 @@ fn main() {
     verify_stage9_settings_persistence_live_intervals_themes_and_720p_layout();
     verify_dashboard_and_page_scoped_timers();
     verify_system_tuner_page_async_workflow_profiles_preview_rollback_and_benchmark();
+    verify_software_updates_page_tabs_modes_bluetooth_and_900x600_fit();
     verify_linux_desktop_identity_icons_and_launcher_metadata();
     println!("gtk_lifecycle: all Stage 0–9 + System Tuner GTK4 UI, virtualization, settings, theme, and lifecycle checks ok");
 }
@@ -155,12 +156,20 @@ fn verify_sidebar_and_placeholders() {
         !widgets.iter().any(|w| w.has_css_class("brand-logo-box")),
         "Decorative 34x34 brand-logo-box must be removed from Mutara sidebar"
     );
+    assert!(
+        widgets
+            .iter()
+            .any(|w| w.downcast_ref::<gtk4::ScrolledWindow>().is_some()),
+        "SidebarView must wrap core module list in a GtkScrolledWindow for 900x600 safety"
+    );
     sidebar.set_active(PageId::Settings);
+    sidebar.set_active(PageId::SoftwareUpdates);
     sidebar.set_active(PageId::Dashboard);
 
-    assert_eq!(PageId::CORE_MODULES.len(), 9);
-    assert_eq!(PageId::ALL_NAV.len(), 10);
+    assert_eq!(PageId::CORE_MODULES.len(), 10);
+    assert_eq!(PageId::ALL_NAV.len(), 11);
     assert!(PageId::CORE_MODULES.contains(&PageId::SystemTuner));
+    assert!(PageId::CORE_MODULES.contains(&PageId::SoftwareUpdates));
     assert!(!PageId::Settings.is_core_module());
 }
 
@@ -2796,7 +2805,7 @@ fn verify_stage9_settings_persistence_live_intervals_themes_and_720p_layout() {
         "Discard Changes must revert runtime NetworkMonitorPage interval back to saved 2s"
     );
 
-    // Scenario 2 + 3 + 7: Change intervals & test mutara-profile persistence + success-gated active highlight
+    // Scenario 2 + 3 + 7: Settings Card R1 displays persisted active OS mode and delegates switching to Software & Updates
     let prof_sb = sb.join("prof_test");
     std::fs::create_dir_all(&prof_sb).unwrap();
     let active_prof_file = prof_sb.join("active-profile");
@@ -2805,50 +2814,26 @@ fn verify_stage9_settings_persistence_live_intervals_themes_and_720p_layout() {
     let prof_shell = MutaraShell::new(AppConfig::default());
     prof_shell.navigate_to(PageId::Settings);
     let st_prof = prof_shell.settings_page().expect("SettingsPage built");
-    let find_env_btn = |label: &str| -> gtk4::Button {
+    assert!(
+        st_prof
+            .environment_profile_status_for_test()
+            .contains("Developer"),
+        "SettingsPage Card R1 must summarize persisted active OS mode ('Developer')"
+    );
+    let open_sw_btn = {
         let mut ws = Vec::new();
         collect_descendants(st_prof.widget().upcast_ref::<gtk4::Widget>(), &mut ws);
         ws.into_iter()
             .filter_map(|w| w.downcast::<gtk4::Button>().ok())
-            .find(|b| b.has_css_class("st-env-btn") && b.label().as_deref() == Some(label))
-            .expect("find st-env-btn")
+            .find(|b| b.label().as_deref() == Some("Open Software & Updates"))
+            .expect("SettingsPage must expose 'Open Software & Updates' delegation button")
     };
-    let daily_btn = find_env_btn("Daily");
-    let dev_btn = find_env_btn("Developer");
-    let sec_btn = find_env_btn("Security");
-    assert!(
-        dev_btn.has_css_class("active") && !daily_btn.has_css_class("active"),
-        "SettingsPage startup must highlight persisted active profile ('developer') from active-profile file"
+    open_sw_btn.emit_clicked();
+    assert_eq!(
+        prof_shell.active_page(),
+        PageId::SoftwareUpdates,
+        "Clicking 'Open Software & Updates' in Settings must navigate to PageId::SoftwareUpdates"
     );
-
-    std::env::set_var("MUTARA_PROFILE_BIN", "/nonexistent/mutara-profile-dev-test");
-    st_prof.trigger_environment_profile_for_test("security");
-    assert!(
-        st_prof
-            .environment_profile_status_for_test()
-            .contains("unavailable"),
-        "Missing mutara-profile binary must degrade cleanly without panicking"
-    );
-    assert!(
-        dev_btn.has_css_class("active") && !sec_btn.has_css_class("active"),
-        "Failed/missing mutara-profile invocation must NOT move active highlight to 'security'"
-    );
-
-    let mock_ok_bin = prof_sb.join("mock-mutara-profile-ok");
-    std::fs::write(&mock_ok_bin, "#!/bin/sh\necho \"Applied profile: $2\"\nexit 0\n").unwrap();
-    std::fs::set_permissions(&mock_ok_bin, std::fs::Permissions::from_mode(0o755)).unwrap();
-    std::env::set_var("MUTARA_PROFILE_BIN", &mock_ok_bin);
-    st_prof.trigger_environment_profile_for_test("security");
-    let ok_deadline = Instant::now() + Duration::from_secs(2);
-    while !sec_btn.has_css_class("active") && Instant::now() < ok_deadline {
-        while ctx.iteration(false) {}
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    assert!(
-        sec_btn.has_css_class("active") && !dev_btn.has_css_class("active"),
-        "Successful mutara-profile apply must move active highlight to 'security'"
-    );
-    std::env::remove_var("MUTARA_PROFILE_BIN");
     std::env::remove_var("MUTARA_ACTIVE_PROFILE_FILE");
     prof_shell.shutdown();
     drop(st_prof);
@@ -3441,6 +3426,211 @@ fn verify_system_tuner_page_async_workflow_profiles_preview_rollback_and_benchma
         "60"
     );
 
+    shell.shutdown();
+    drop(page);
+    drop(shell);
+    while ctx.iteration(false) {}
+    let _ = fs::remove_dir_all(&sb);
+}
+
+fn verify_software_updates_page_tabs_modes_bluetooth_and_900x600_fit() {
+    use mutara_control_center::ui::pages::software_updates::SoftwareSubTab;
+    use mutara_tuner::sysadmin::{OsEnvMode, PackId};
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+
+    let ctx = glib::MainContext::default();
+    let sb = std::env::temp_dir().join(format!("mutara_gtk_sw_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&sb);
+    let probe_bin = sb.join("probe_bin");
+    fs::create_dir_all(&probe_bin).unwrap();
+
+    // Seed mock installed `rustc`, `cargo`, and `agy` in probe_bin while leaving Kali-Sec & Waydroid uninstalled
+    for tool in ["rustc", "cargo", "agy"] {
+        let p = probe_bin.join(tool);
+        fs::write(&p, "#!/bin/sh\necho '1.0.0'\n").unwrap();
+        fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    let prof_file = sb.join("active-profile");
+    fs::write(&prof_file, "daily\n").unwrap();
+    let bt_state_file = sb.join("bt-state");
+    fs::write(&bt_state_file, "off\n").unwrap();
+    let apt_sim_file = sb.join("apt-sim.txt");
+    fs::write(
+        &apt_sim_file,
+        "Inst firefox [133.0~build1] (133.0.3~build1 Mozilla:jammy/mozilla [amd64])\n\
+         Inst libssl3 [3.0.2-0ubuntu1.15] (3.0.2-0ubuntu1.18 Ubuntu:22.04/jammy-security [amd64])\n",
+    )
+    .unwrap();
+
+    let mock_bt = sb.join("mock-mutara-bluetooth");
+    fs::write(
+        &mock_bt,
+        format!(
+            "#!/bin/sh\nSTATE=\"{}\"\ncase \"$1\" in\n  status) cat \"$STATE\" ;;\n  on) echo on > \"$STATE\"; echo 'Bluetooth started' ;;\n  off) echo off > \"$STATE\"; echo 'Bluetooth stopped' ;;\nesac\n",
+            bt_state_file.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&mock_bt, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let mock_prof = sb.join("mock-mutara-profile");
+    fs::write(
+        &mock_prof,
+        format!(
+            "#!/bin/sh\nPFILE=\"{}\"\nBTFILE=\"{}\"\nif [ \"$1\" = \"apply\" ]; then\n  echo \"$2\" > \"$PFILE\"\n  if [ \"$2\" = \"ram-saver\" ]; then\n    echo off > \"$BTFILE\"\n  fi\n  echo \"Applied OS mode: $2\"\n  exit 0\nfi\nexit 1\n",
+            prof_file.display(),
+            bt_state_file.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&mock_prof, fs::Permissions::from_mode(0o755)).unwrap();
+
+    // Mock sysadmin helper returning exit 126 (Polkit dismissed) when `MUTARA_MOCK_PKEXEC_126=1`
+    let mock_helper = sb.join("mock-sysadmin-helper");
+    fs::write(
+        &mock_helper,
+        "#!/bin/sh\nif [ \"${MUTARA_MOCK_PKEXEC_126:-0}\" = \"1\" ]; then\n  echo 'Request dismissed' >&2\n  exit 126\nfi\necho \"Helper executed: $*\"\nexit 0\n",
+    )
+    .unwrap();
+    fs::set_permissions(&mock_helper, fs::Permissions::from_mode(0o755)).unwrap();
+
+    std::env::set_var("MUTARA_ACTIVE_PROFILE_FILE", &prof_file);
+    std::env::set_var("MUTARA_BLUETOOTH_BIN", &mock_bt);
+    std::env::set_var("MUTARA_PROFILE_BIN", &mock_prof);
+    std::env::set_var("MUTARA_SYSADMIN_HELPER_BIN", &mock_helper);
+    std::env::set_var("MUTARA_APT_SIM_FILE", &apt_sim_file);
+    std::env::set_var("MUTARA_PROBE_PATH_DIR", &probe_bin);
+
+    let shell = MutaraShell::new(AppConfig::default());
+    let win_900 = gtk4::Window::builder()
+        .default_width(900)
+        .default_height(600)
+        .width_request(860)
+        .height_request(560)
+        .child(shell.widget())
+        .build();
+    win_900.present();
+
+    shell.navigate_to(PageId::SoftwareUpdates);
+    assert_eq!(shell.active_page(), PageId::SoftwareUpdates);
+    assert_eq!(
+        shell.active_timer_count(),
+        0,
+        "Software & Updates must be strictly event-driven with 0 periodic timers"
+    );
+
+    let page = shell
+        .software_updates_page()
+        .expect("SoftwareUpdatesPage lazily constructed");
+
+    // Wait for initial cached APT scan + Bluetooth status probe
+    let scan_deadline = Instant::now() + Duration::from_secs(3);
+    while page.upgradable_count_for_test() < 2 && Instant::now() < scan_deadline {
+        while ctx.iteration(false) {}
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    for _ in 0..10 {
+        if !ctx.iteration(false) {
+            break;
+        }
+    }
+
+    assert_eq!(page.upgradable_count_for_test(), 2);
+    assert_eq!(page.active_mode_for_test(), OsEnvMode::Daily);
+    assert!(
+        !page.is_bluetooth_active_for_test(),
+        "Bluetooth must default to Off (zero-autostart rule)"
+    );
+    assert!(
+        win_900.width() <= 900 && win_900.height() <= 600,
+        "Software & Updates + 11-route sidebar must fit cleanly in 900x600 without overflow (got {}x{})",
+        win_900.width(),
+        win_900.height()
+    );
+
+    // Verify strict 4-tab separation: Dev Toolchains (5), Kali-Sec Packs (3), Android (1)
+    page.select_tab_for_test(SoftwareSubTab::DeveloperToolchains);
+    assert_eq!(page.active_tab_for_test(), SoftwareSubTab::DeveloperToolchains);
+    assert_eq!(page.visible_pack_cards_for_test().len(), 5);
+    assert!(page
+        .visible_pack_cards_for_test()
+        .iter()
+        .all(|p| p.slug().starts_with("dev-")));
+
+    page.select_tab_for_test(SoftwareSubTab::KaliSecPacks);
+    assert_eq!(page.active_tab_for_test(), SoftwareSubTab::KaliSecPacks);
+    assert_eq!(page.visible_pack_cards_for_test().len(), 3);
+    assert!(page
+        .visible_pack_cards_for_test()
+        .iter()
+        .all(|p| p.slug().starts_with("sec-")));
+
+    page.select_tab_for_test(SoftwareSubTab::AndroidSubsystem);
+    assert_eq!(page.active_tab_for_test(), SoftwareSubTab::AndroidSubsystem);
+    assert_eq!(
+        page.visible_pack_cards_for_test(),
+        vec![PackId::AndroidWaydroid]
+    );
+
+    // Turn Bluetooth ON explicitly, then activate RAM Saver -> Bluetooth automatically turns OFF!
+    page.trigger_bluetooth_for_test(true);
+    let bt_on_deadline = Instant::now() + Duration::from_secs(2);
+    while !page.is_bluetooth_active_for_test() && Instant::now() < bt_on_deadline {
+        while ctx.iteration(false) {}
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(page.is_bluetooth_active_for_test());
+
+    page.trigger_mode_for_test(OsEnvMode::RamSaver);
+    let rs_deadline = Instant::now() + Duration::from_secs(2);
+    while (page.active_mode_for_test() != OsEnvMode::RamSaver || page.is_bluetooth_active_for_test())
+        && Instant::now() < rs_deadline
+    {
+        while ctx.iteration(false) {}
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(page.active_mode_for_test(), OsEnvMode::RamSaver);
+    assert!(
+        !page.is_bluetooth_active_for_test(),
+        "Activating RAM Saver must shut off Bluetooth automatically"
+    );
+
+    // Switching back to Daily must NOT auto-turn Bluetooth ON!
+    page.trigger_mode_for_test(OsEnvMode::Daily);
+    let daily_deadline = Instant::now() + Duration::from_secs(2);
+    while page.active_mode_for_test() != OsEnvMode::Daily && Instant::now() < daily_deadline {
+        while ctx.iteration(false) {}
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(
+        !page.is_bluetooth_active_for_test(),
+        "Switching back to Daily must never auto-enable Bluetooth"
+    );
+
+    // Polkit dismissal (exit 126) on install-pack degrades cleanly without panic or stuck busy lock
+    std::env::set_var("MUTARA_MOCK_PKEXEC_126", "1");
+    page.trigger_install_pack_for_test(PackId::SecRecon);
+    let pk_deadline = Instant::now() + Duration::from_secs(2);
+    while page.is_job_in_flight_for_test() && Instant::now() < pk_deadline {
+        while ctx.iteration(false) {}
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(
+        !page.is_job_in_flight_for_test(),
+        "Dismissed Polkit action must release job_in_flight cleanly"
+    );
+
+    std::env::remove_var("MUTARA_MOCK_PKEXEC_126");
+    std::env::remove_var("MUTARA_ACTIVE_PROFILE_FILE");
+    std::env::remove_var("MUTARA_BLUETOOTH_BIN");
+    std::env::remove_var("MUTARA_PROFILE_BIN");
+    std::env::remove_var("MUTARA_SYSADMIN_HELPER_BIN");
+    std::env::remove_var("MUTARA_APT_SIM_FILE");
+    std::env::remove_var("MUTARA_PROBE_PATH_DIR");
+
+    win_900.close();
     shell.shutdown();
     drop(page);
     drop(shell);
