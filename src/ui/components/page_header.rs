@@ -117,12 +117,15 @@ fn build_base_header(title: &str, subtitle: &str) -> (gtk4::Box, gtk4::Label) {
     let title_label = gtk4::Label::new(Some(title));
     title_label.add_css_class("headline-lg");
     title_label.set_halign(gtk4::Align::Start);
-    title_label.set_wrap(true);
+    title_label.set_xalign(0.0);
+    title_label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
 
     let subtitle_label = gtk4::Label::new(Some(subtitle));
     subtitle_label.add_css_class("body-sm-muted");
-    subtitle_label.set_halign(gtk4::Align::Start);
-    subtitle_label.set_wrap(true);
+    subtitle_label.set_halign(gtk4::Align::Fill);
+    subtitle_label.set_hexpand(true);
+    subtitle_label.set_xalign(0.0);
+    subtitle_label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
 
     text_col.append(&title_label);
     text_col.append(&subtitle_label);

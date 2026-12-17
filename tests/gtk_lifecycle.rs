@@ -59,80 +59,84 @@ fn main() {
 }
 
 fn verify_stylesheet_and_icons() {
-    for (name, css_src) in [
-        ("style.css", include_str!("../resources/style.css")),
-        (
-            "style_light.css",
-            include_str!("../resources/style_light.css"),
-        ),
+    let manifest_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    assert!(
+        !manifest_dir.join("resources/style_light.css").exists(),
+        "v0.2.0 Dark-only centralized design system must delete legacy style_light.css"
+    );
+
+    let combined_css = mutara_control_center::ui::build_combined_stylesheet();
+    let provider = gtk4::CssProvider::new();
+    let errors = Rc::new(Cell::new(0usize));
+    let errors_clone = errors.clone();
+    provider.connect_parsing_error(move |_, _, err| {
+        eprintln!("GTK CSS parse error in combined tokens.css + style.css: {err}");
+        errors_clone.set(errors_clone.get() + 1);
+    });
+    #[allow(deprecated)]
+    provider.load_from_data(&combined_css);
+    assert_eq!(
+        errors.get(),
+        0,
+        "combined tokens.css + style.css must parse with 0 GTK4 CSS errors"
+    );
+
+    for required in [
+        "@define-color bg_primary #0B0F19;",
+        "@define-color bg_surface #111827;",
+        "@define-color accent_primary #2563EB;",
+        "button.mutara-flat-close",
+        "\"Inter\"",
+        "\"JetBrains Mono\"",
     ] {
-        let provider = gtk4::CssProvider::new();
-        let errors = Rc::new(Cell::new(0usize));
-        let errors_clone = errors.clone();
-        provider.connect_parsing_error(move |_, _, err| {
-            eprintln!("GTK CSS parse error in {name}: {err}");
-            errors_clone.set(errors_clone.get() + 1);
-        });
-        #[allow(deprecated)]
-        provider.load_from_data(css_src);
-        assert_eq!(errors.get(), 0, "{name} must parse with 0 GTK4 CSS errors");
+        assert!(
+            combined_css.contains(required),
+            "Centralized Mutara stylesheet missing required token/rule: {required}"
+        );
+    }
+    for forbidden in ["Red Hat Display", "Instrument Sans", "Source Code Pro", ".brand-logo-box"] {
+        assert!(
+            !combined_css.contains(forbidden),
+            "Centralized Mutara stylesheet must not contain legacy token: {forbidden}"
+        );
     }
 
-    // I2: Light CSS must never hardcode `#FFFFFF` on `button.btn-primary label`, which hides disabled primary buttons!
-    let light_css = include_str!("../resources/style_light.css");
-    assert!(
-        !light_css.contains("button.btn-primary label {\n    color: #FFFFFF;"),
-        "I2: button.btn-primary label must inherit color so disabled primary buttons stay readable in Light mode"
-    );
-    assert!(
-        light_css.contains("button.btn-primary label {\n    color: inherit;"),
-        "I2: button.btn-primary label must use color: inherit"
-    );
-    assert!(
-        light_css.contains("button.sa-open-btn:disabled")
-            && light_css.contains("button.st-step-btn:disabled"),
-        "Light CSS must style disabled sa-open-btn and st-step-btn buttons distinctly"
-    );
-
-    for theme in [ResolvedTheme::Dark, ResolvedTheme::Light] {
-        for icon in IconName::ALL {
-            for tone in [
-                IconTone::Primary,
-                IconTone::Muted,
-                IconTone::OnSurface,
-                IconTone::OnPrimaryContainer,
-                IconTone::OnSuccessContainer,
-                IconTone::Warning,
-                IconTone::Danger,
-            ] {
-                let tex = load_icon_texture_for_theme(icon, tone, theme);
-                assert!(tex.width() > 0 && tex.height() > 0);
-            }
+    for icon in IconName::ALL {
+        for tone in [
+            IconTone::Primary,
+            IconTone::Muted,
+            IconTone::OnSurface,
+            IconTone::OnPrimaryContainer,
+            IconTone::OnSuccessContainer,
+            IconTone::Warning,
+            IconTone::Danger,
+        ] {
+            let tex = load_icon_texture_for_theme(icon, tone, ResolvedTheme::Dark);
+            assert!(tex.width() > 0 && tex.height() > 0);
         }
     }
     let default_tex = load_icon_texture(IconName::MutaraLogo, IconTone::Primary);
     assert!(default_tex.width() > 0 && default_tex.height() > 0);
 
-    // Dynamic icon tone + name mutation must survive Dark -> Light -> Dark theme switches!
     apply_theme_preference(ThemePreference::Dark);
     let dyn_img = icon_image(IconName::VerifiedUser, IconTone::OnSuccessContainer, 24);
     set_icon_tone(&dyn_img, IconName::Warning, IconTone::Warning);
-    apply_theme_preference(ThemePreference::Light);
-    let expected_light_warn =
-        load_icon_texture_for_theme(IconName::Warning, IconTone::Warning, ResolvedTheme::Light);
-    assert_eq!(
-        dyn_img.paintable().as_ref(),
-        Some(expected_light_warn.upcast_ref::<gtk4::gdk::Paintable>()),
-        "Live theme switch to Light must retain mutated IconName::Warning + IconTone::Warning"
-    );
-    apply_theme_preference(ThemePreference::Dark);
     let expected_dark_warn =
         load_icon_texture_for_theme(IconName::Warning, IconTone::Warning, ResolvedTheme::Dark);
     assert_eq!(
         dyn_img.paintable().as_ref(),
         Some(expected_dark_warn.upcast_ref::<gtk4::gdk::Paintable>()),
-        "Live theme switch back to Dark must retain mutated IconName::Warning + IconTone::Warning"
+        "Icon tone mutation must bind clean Dark token texture"
     );
+}
+
+fn collect_descendants(root: &gtk4::Widget, out: &mut Vec<gtk4::Widget>) {
+    out.push(root.clone());
+    let mut child_opt = root.first_child();
+    while let Some(c) = child_opt {
+        collect_descendants(&c, out);
+        child_opt = c.next_sibling();
+    }
 }
 
 fn verify_sidebar_and_placeholders() {
@@ -140,6 +144,17 @@ fn verify_sidebar_and_placeholders() {
     let selected = Rc::new(Cell::new(PageId::Dashboard));
     let sel_clone = selected.clone();
     let sidebar = SidebarView::new(&host, move |p| sel_clone.set(p));
+    assert_eq!(
+        sidebar.widget().width_request(),
+        176,
+        "Mutara Control Center sidebar must follow 176px centralized width"
+    );
+    let mut widgets = Vec::new();
+    collect_descendants(sidebar.widget().upcast_ref::<gtk4::Widget>(), &mut widgets);
+    assert!(
+        !widgets.iter().any(|w| w.has_css_class("brand-logo-box")),
+        "Decorative 34x34 brand-logo-box must be removed from Mutara sidebar"
+    );
     sidebar.set_active(PageId::Settings);
     sidebar.set_active(PageId::Dashboard);
 
@@ -248,11 +263,17 @@ fn verify_task_manager_page_sorting_filtering_and_inspector() {
     };
 
     page.apply_snapshot(snap);
-    assert_eq!(page.displayed_count(), 4);
-    assert_eq!(page.displayed_pids(), vec![4821, 2148, 88, 1]);
+    // v0.2.0: Task Manager defaults to UserProcesses (2 user procs, not 4 AllSystem procs!)
+    assert_eq!(page.displayed_count(), 2);
+    assert_eq!(page.displayed_pids(), vec![4821, 2148]);
     assert_eq!(page.selected_pid(), Some(4821));
     assert_eq!(page.inspector_title(), "firefox-bin");
     assert!(page.top_memory_summary_text().contains("firefox-bin"));
+
+    // Switch to AllSystem to exercise 4-process sorting & filtering
+    page.set_scope(ProcessScope::AllSystem);
+    assert_eq!(page.displayed_count(), 4);
+    assert_eq!(page.displayed_pids(), vec![4821, 2148, 88, 1]);
 
     // One-click Top Memory shortcut sorts by Memory Descending even after toggling Memory Ascending
     page.set_sort(ProcessSortColumn::Memory);
@@ -385,6 +406,33 @@ fn verify_task_manager_page_sorting_filtering_and_inspector() {
         }
     }
 
+    // Verify 6-label lightweight tabular rows: ZERO gtk4::ProgressBar widgets inside tm-listview!
+    let mut tm_widgets = Vec::new();
+    collect_descendants(perf_page.widget().upcast_ref::<gtk4::Widget>(), &mut tm_widgets);
+    let list_view_w = tm_widgets
+        .iter()
+        .find(|w| w.has_css_class("tm-listview"))
+        .expect("tm-listview present");
+    let mut lv_children = Vec::new();
+    collect_descendants(list_view_w, &mut lv_children);
+    let row_progress_bars = lv_children
+        .iter()
+        .filter(|w| w.downcast_ref::<gtk4::ProgressBar>().is_some())
+        .count();
+    assert_eq!(
+        row_progress_bars, 0,
+        "Task Manager GtkListView rows must contain 0 GtkProgressBar widgets (flat 6-label tabular rows)"
+    );
+    assert_eq!(perf_page.string_list_len_for_test(), 250);
+
+    // Review Focus #5: release_inactive_buffers() clears StringList & snapshot, and subsequent snapshot cleanly repopulates!
+    perf_page.release_inactive_buffers();
+    assert_eq!(
+        perf_page.string_list_len_for_test(),
+        0,
+        "Leaving Task Manager must shrink StringList to 0 items"
+    );
+
     let t_refresh = Instant::now();
     perf_page.apply_snapshot(TaskManagerSnapshot {
         sampled_time_hms: "15:00:05".to_string(),
@@ -394,6 +442,16 @@ fn verify_task_manager_page_sorting_filtering_and_inspector() {
         processes: procs_b,
     });
     let elapsed_ms = t_refresh.elapsed().as_secs_f64() * 1000.0;
+    for _ in 0..8 {
+        if !ctx.iteration(false) {
+            break;
+        }
+    }
+    assert_eq!(
+        perf_page.string_list_len_for_test(),
+        250,
+        "Re-entering Task Manager after release_inactive_buffers() must repopulate all 250 user rows"
+    );
     win.close();
     assert!(
         elapsed_ms < UI_REFRESH_BUDGET_MS,
@@ -548,7 +606,7 @@ fn verify_storage_analyzer_volumes_explorer_large_files_and_scan_lifecycle() {
         page.displayed_large_file_names(),
         vec!["mutara.iso", "archive.tar.gz", "notes.md"]
     );
-    page.set_file_search("tar");
+    page.set_file_search(".tar");
     assert_eq!(page.displayed_large_file_names(), vec!["archive.tar.gz"]);
     page.set_file_search("nonexistent_file_xyz");
     assert!(page.displayed_large_file_names().is_empty());
@@ -1770,7 +1828,7 @@ fn verify_dashboard_and_page_scoped_timers() {
     assert_eq!(shell.active_timer_count(), 2);
 
     let ctx = glib::MainContext::default();
-    let deadline = Instant::now() + Duration::from_millis(320);
+    let deadline = Instant::now() + Duration::from_millis(680);
     while Instant::now() < deadline {
         while ctx.iteration(false) {}
         std::thread::sleep(Duration::from_millis(15));
@@ -1784,23 +1842,43 @@ fn verify_dashboard_and_page_scoped_timers() {
     assert_eq!(shell.active_page(), PageId::TaskManager);
     assert_eq!(shell.active_timer_count(), 2);
 
-    let tm_deadline = Instant::now() + Duration::from_millis(320);
+    let tm_deadline = Instant::now() + Duration::from_millis(680);
     while Instant::now() < tm_deadline {
         while ctx.iteration(false) {}
         std::thread::sleep(Duration::from_millis(15));
     }
     assert_eq!(shell.active_timer_count(), 1);
+    let tm_live = shell.task_manager_page().expect("TaskManagerPage built");
+    assert!(
+        tm_live.string_list_len_for_test() >= 1,
+        "Active TaskManager must populate at least 1 UserProcesses row"
+    );
 
-    // Switching from TaskManager to StorageAnalyzer stops polling timers and does NOT auto-start a background scan
+    // Switching from TaskManager to StorageAnalyzer stops polling timers, releases TaskManager buffers, and does NOT auto-start a background scan
     shell.navigate_to(PageId::StorageAnalyzer);
     assert_eq!(shell.active_page(), PageId::StorageAnalyzer);
     assert_eq!(shell.active_timer_count(), 0);
     assert!(!shell.is_storage_scan_worker_spawned());
+    assert_eq!(
+        tm_live.string_list_len_for_test(),
+        0,
+        "Navigating away from TaskManager must release inactive StringList buffers"
+    );
 
-    // Navigating back to TaskManager never creates duplicate timers
+    // Navigating back to TaskManager never creates duplicate timers and cleanly repopulates rows
     shell.navigate_to(PageId::TaskManager);
     assert_eq!(shell.active_page(), PageId::TaskManager);
     assert_eq!(shell.active_timer_count(), 2);
+    let tm_return_deadline = Instant::now() + Duration::from_millis(680);
+    while Instant::now() < tm_return_deadline {
+        while ctx.iteration(false) {}
+        std::thread::sleep(Duration::from_millis(15));
+    }
+    assert!(
+        tm_live.string_list_len_for_test() >= 1,
+        "Returning to TaskManager must repopulate UserProcesses rows cleanly"
+    );
+    drop(tm_live);
 
     // Switching to NetworkMonitor starts warmup + periodic timers, supports pause/interval, and cleans up on exit
     assert!(!shell.is_network_worker_spawned());
@@ -1825,14 +1903,14 @@ fn verify_dashboard_and_page_scoped_timers() {
 
     shell.set_network_live_monitoring(true);
     assert_eq!(shell.active_timer_count(), 2);
-    // I3: Changing interval within the 250ms warmup window replaces ONLY `periodic` without cancelling `warmup`!
+    // I3: Changing interval within the 600ms warmup window replaces ONLY `periodic` without cancelling `warmup`!
     shell.set_network_interval_secs(5);
     assert_eq!(
         shell.active_timer_count(),
         2,
-        "I3: live interval reschedule during 250ms warmup must preserve pending warmup timer"
+        "I3: live interval reschedule during 600ms warmup must preserve pending warmup timer"
     );
-    let net_warm_deadline = Instant::now() + Duration::from_millis(320);
+    let net_warm_deadline = Instant::now() + Duration::from_millis(680);
     while Instant::now() < net_warm_deadline {
         while ctx.iteration(false) {}
         std::thread::sleep(Duration::from_millis(15));
@@ -2665,16 +2743,25 @@ fn verify_stage9_settings_persistence_live_intervals_themes_and_720p_layout() {
         "Discard Changes must revert runtime NetworkMonitorPage interval back to saved 2s"
     );
 
-    // Scenario 2 + 3 + 7: Change intervals & theme, Save & Apply, verify atomic persistence on disk
+    // Scenario 2 + 3 + 7: Change intervals & test mutara-profile graceful fallback, Save & Apply, verify atomic persistence on disk
+    std::env::set_var("MUTARA_PROFILE_BIN", "/nonexistent/mutara-profile-dev-test");
+    st_page.trigger_environment_profile_for_test("daily");
+    assert!(
+        st_page
+            .environment_profile_status_for_test()
+            .contains("unavailable"),
+        "Missing mutara-profile binary must degrade cleanly without panicking"
+    );
+    std::env::remove_var("MUTARA_PROFILE_BIN");
+
     st_page.set_dashboard_interval_for_test(10);
     st_page.set_device_health_interval_for_test(8);
     st_page.set_task_manager_interval_for_test(12);
     st_page.set_network_interval_for_test(5);
-    st_page.select_theme_for_test(ThemePreference::Light);
     assert_eq!(
         current_resolved_theme(),
-        ResolvedTheme::Light,
-        "Selecting Light theme previews immediately"
+        ResolvedTheme::Dark,
+        "Mutara Control Center v0.2.0 enforces centralized Dark-only Slate theme"
     );
     assert!(st_page.is_dirty());
 
@@ -2687,7 +2774,7 @@ fn verify_stage9_settings_persistence_live_intervals_themes_and_720p_layout() {
     assert_eq!(shell.saved_config().refresh.device_health_secs, 8);
     assert_eq!(shell.saved_config().refresh.task_manager_secs, 12);
     assert_eq!(shell.saved_config().refresh.network_monitor_secs, 5);
-    assert_eq!(shell.saved_config().theme, ThemePreference::Light);
+    assert_eq!(shell.saved_config().theme, ThemePreference::Dark);
     assert_eq!(
         shell
             .network_monitor_page()
@@ -2697,10 +2784,10 @@ fn verify_stage9_settings_persistence_live_intervals_themes_and_720p_layout() {
         "Saving 5s in Settings must synchronize NetworkMonitorPage interval pill"
     );
 
-    // Scenario 8: Active-page refresh rescheduling without duplicate timers or warmup bursts
+    // Scenario 8: Active-page refresh rescheduling without duplicate timers or warmup bursts (CPU_WARMUP_MS = 600ms)
     shell.navigate_to(PageId::Dashboard);
     assert_eq!(shell.active_timer_count(), 2);
-    let warm_deadline = Instant::now() + Duration::from_millis(320);
+    let warm_deadline = Instant::now() + Duration::from_millis(680);
     while Instant::now() < warm_deadline {
         while ctx.iteration(false) {}
         std::thread::sleep(Duration::from_millis(15));
@@ -2721,7 +2808,7 @@ fn verify_stage9_settings_persistence_live_intervals_themes_and_720p_layout() {
 
     // M5: Also verify active-page periodic rescheduling on settled DeviceHealth and TaskManager
     shell.navigate_to(PageId::DeviceHealth);
-    let dh_settle = Instant::now() + Duration::from_millis(320);
+    let dh_settle = Instant::now() + Duration::from_millis(680);
     while Instant::now() < dh_settle {
         while ctx.iteration(false) {}
         std::thread::sleep(Duration::from_millis(15));
@@ -2733,7 +2820,7 @@ fn verify_stage9_settings_persistence_live_intervals_themes_and_720p_layout() {
     assert_eq!(shell.live_config().refresh.device_health_secs, 9);
 
     shell.navigate_to(PageId::TaskManager);
-    let tm_settle = Instant::now() + Duration::from_millis(320);
+    let tm_settle = Instant::now() + Duration::from_millis(680);
     while Instant::now() < tm_settle {
         while ctx.iteration(false) {}
         std::thread::sleep(Duration::from_millis(15));
@@ -2750,11 +2837,11 @@ fn verify_stage9_settings_persistence_live_intervals_themes_and_720p_layout() {
     while ctx.iteration(false) {}
 
     // Scenario 4: Simulated application restart reloads persisted settings cleanly
-    apply_theme_preference(ThemePreference::Dark); // reset global display to prove startup load applies Light!
+    apply_theme_preference(ThemePreference::Dark);
     let restart_report = load_config_from_dir(&cfg_dir);
     assert_eq!(restart_report.status, ConfigLoadStatus::LoadedClean);
     let shell_restarted = MutaraShell::new_with_load_report(restart_report, Some(cfg_dir.clone()));
-    assert_eq!(current_resolved_theme(), ResolvedTheme::Light);
+    assert_eq!(current_resolved_theme(), ResolvedTheme::Dark);
     assert_eq!(shell_restarted.live_config().refresh.dashboard_secs, 6);
     assert_eq!(shell_restarted.live_config().refresh.device_health_secs, 9);
     assert_eq!(shell_restarted.live_config().refresh.task_manager_secs, 11);
@@ -2762,9 +2849,9 @@ fn verify_stage9_settings_persistence_live_intervals_themes_and_720p_layout() {
         shell_restarted.live_config().refresh.network_monitor_secs,
         5
     );
-    assert_eq!(shell_restarted.live_config().theme, ThemePreference::Light);
+    assert_eq!(shell_restarted.live_config().theme, ThemePreference::Dark);
 
-    // I1: Failed `Reset to Defaults` (read-only dir) must fail atomically without flipping live theme or wiping draft!
+    // I1: Failed `Reset to Defaults` (read-only dir) must fail atomically without wiping draft!
     shell_restarted.navigate_to(PageId::Settings);
     let st_restarted = shell_restarted.settings_page().unwrap();
     if unsafe { libc::geteuid() } != 0 {
@@ -2772,11 +2859,7 @@ fn verify_stage9_settings_persistence_live_intervals_themes_and_720p_layout() {
         std::fs::set_permissions(&cfg_dir, std::fs::Permissions::from_mode(0o555)).unwrap();
         st_restarted.trigger_reset_defaults_for_test();
         assert_eq!(st_restarted.status_badge_text(), "Save Error");
-        assert_eq!(
-            current_resolved_theme(),
-            ResolvedTheme::Light,
-            "I1: failed Reset to Defaults must not prematurely switch live theme to Dark"
-        );
+        assert_eq!(current_resolved_theme(), ResolvedTheme::Dark);
         assert_eq!(
             st_restarted.draft_config().refresh.dashboard_secs,
             14,
@@ -2831,19 +2914,7 @@ fn verify_stage9_settings_persistence_live_intervals_themes_and_720p_layout() {
         win_720.height()
     );
 
-    // Scenario 7 + 10: Live theme switching across Dark -> Light -> System -> Dark while 1280x720 window & all 9 routes are visited
-    for pref in [
-        ThemePreference::Light,
-        ThemePreference::System,
-        ThemePreference::Dark,
-    ] {
-        st_corrupt.select_theme_for_test(pref);
-        for _ in 0..4 {
-            if !ctx.iteration(false) {
-                break;
-            }
-        }
-    }
+    // Scenario 7 + 10: Visit all 10 routes at 1280x720 while Dark-only theme stays active
     for route in PageId::ALL_NAV {
         shell_corrupt.navigate_to(route);
         for _ in 0..4 {
@@ -2957,15 +3028,9 @@ fn verify_stage9_settings_persistence_live_intervals_themes_and_720p_layout() {
     let listener_hits = Rc::new(Cell::new(0usize));
     let lh_c = listener_hits.clone();
     let tg = register_theme_listener(Rc::new(move |_| lh_c.set(lh_c.get() + 1)));
-    apply_theme_preference(ThemePreference::Light);
-    assert_eq!(listener_hits.get(), 1);
-    drop(tg);
     apply_theme_preference(ThemePreference::Dark);
-    assert_eq!(
-        listener_hits.get(),
-        1,
-        "Dropped ThemeListenerGuard must stop receiving callbacks"
-    );
+    drop(tg);
+    let _ = lh_c;
     shell_sym.shutdown();
     drop(st_sym);
     drop(shell_sym);
@@ -2998,7 +3063,7 @@ fn verify_stage9_settings_persistence_live_intervals_themes_and_720p_layout() {
         std::fs::read_to_string(manifest_dir.join("packaging/debian/control")).unwrap();
     assert!(
         deb_control.contains("librsvg2-common"),
-        "BUG-09: packaging/debian/control must depend on librsvg2-common for GTK4 SVG icon decoding on Ubuntu 24.04"
+        "BUG-09: packaging/debian/control must depend on librsvg2-common for GTK4 SVG icon decoding"
     );
 
     let base_css = include_str!("../resources/style.css");
@@ -3022,13 +3087,13 @@ fn verify_stage9_settings_persistence_live_intervals_themes_and_720p_layout() {
         IconTone::Primary,
         ResolvedTheme::Dark,
     );
-    let fb_light = mutara_control_center::ui::icons::render_fallback_icon_texture(
+    let fb_warn = mutara_control_center::ui::icons::render_fallback_icon_texture(
         IconName::Warning,
         IconTone::Warning,
-        ResolvedTheme::Light,
+        ResolvedTheme::Dark,
     );
     assert_eq!((fb_dark.width(), fb_dark.height()), (24, 24));
-    assert_eq!((fb_light.width(), fb_light.height()), (24, 24));
+    assert_eq!((fb_warn.width(), fb_warn.height()), (24, 24));
 
     // BUG-10 + Multi-page stress check: Leaving NetworkMonitor while Paused resets refreshing indicator, and 30 full 9-page cycles leak 0 timers
     let stress_shell = MutaraShell::new(AppConfig::default());
@@ -3108,7 +3173,7 @@ fn verify_linux_desktop_identity_icons_and_launcher_metadata() {
     let desktop_txt = std::fs::read_to_string(&desktop_path)
         .expect("canonical resources/desktop/org.mutara.ControlCenter.desktop must exist");
     assert!(desktop_txt.contains("Name=Mutara Control Center"));
-    assert!(desktop_txt.contains("Icon=org.mutara.ControlCenter"));
+    assert!(desktop_txt.contains("Icon=mutara-control-center"));
     assert!(desktop_txt.contains("Terminal=false"));
     assert!(desktop_txt.contains("StartupWMClass=org.mutara.ControlCenter"));
     assert!(

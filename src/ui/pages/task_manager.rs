@@ -21,11 +21,11 @@ use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::time::Duration;
 
-const COL_PID_WIDTH: i32 = 64;
-const COL_USER_WIDTH: i32 = 86;
-const COL_CPU_WIDTH: i32 = 72;
-const COL_MEM_WIDTH: i32 = 138;
-const COL_STATE_WIDTH: i32 = 86;
+const COL_PID_WIDTH: i32 = 48;
+const COL_USER_WIDTH: i32 = 60;
+const COL_CPU_WIDTH: i32 = 56;
+const COL_MEM_WIDTH: i32 = 116;
+const COL_STATE_WIDTH: i32 = 64;
 
 #[derive(Clone, PartialEq, Eq)]
 struct RenderedRowState {
@@ -48,10 +48,8 @@ struct RowWidgets {
     pid_lbl: gtk4::Label,
     user_lbl: gtk4::Label,
     cpu_lbl: gtk4::Label,
-    mem_pct_lbl: gtk4::Label,
     mem_lbl: gtk4::Label,
-    mem_bar: gtk4::ProgressBar,
-    state_badge: StatusBadge,
+    state_lbl: gtk4::Label,
     rendered_gen: Cell<u64>,
     rendered: RefCell<Option<RenderedRowState>>,
 }
@@ -111,6 +109,7 @@ struct TaskManagerInner {
     on_manual_refresh: Rc<dyn Fn()>,
 }
 
+#[derive(Clone)]
 pub struct TaskManagerPage {
     root: gtk4::Box,
     inner: Rc<TaskManagerInner>,
@@ -118,11 +117,11 @@ pub struct TaskManagerPage {
 
 impl TaskManagerPage {
     pub fn new(on_manual_refresh: Rc<dyn Fn()>) -> Self {
-        let root = gtk4::Box::new(gtk4::Orientation::Vertical, 14);
-        root.set_margin_top(20);
-        root.set_margin_bottom(20);
-        root.set_margin_start(24);
-        root.set_margin_end(24);
+        let root = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
+        root.set_margin_top(16);
+        root.set_margin_bottom(16);
+        root.set_margin_start(16);
+        root.set_margin_end(16);
         root.set_hexpand(true);
         root.set_vexpand(true);
 
@@ -135,50 +134,50 @@ impl TaskManagerPage {
         root.append(header.widget());
 
         // Toolbar: SearchEntry + Process Counter + Top RAM Pill + Quick Memory Sort + Scope Tabs
-        let toolbar = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
+        let toolbar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
         toolbar.set_hexpand(true);
 
         let search_entry = gtk4::SearchEntry::new();
         search_entry.add_css_class("tm-search-entry");
-        search_entry.set_placeholder_text(Some("Filter by name or PID…"));
-        search_entry.set_width_request(236);
+        search_entry.set_placeholder_text(Some("Filter name or PID…"));
+        search_entry.set_width_request(152);
         toolbar.append(&search_entry);
 
         let count_label = gtk4::Label::new(Some("0 processes"));
-        count_label.add_css_class("mono-sm-muted");
+        count_label.add_css_class("mono-xs-muted");
         count_label.add_css_class("tabular-nums");
         count_label.set_halign(gtk4::Align::Start);
         toolbar.append(&count_label);
 
-        let top_mem_pill = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+        let top_mem_pill = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
         top_mem_pill.add_css_class("tm-top-mem-pill");
         top_mem_pill.set_valign(gtk4::Align::Center);
+        top_mem_pill.set_hexpand(true);
         let top_mem_lbl = gtk4::Label::new(Some("Top RAM: —"));
         top_mem_lbl.add_css_class("mono-xs-muted");
         top_mem_lbl.add_css_class("tabular-nums");
+        top_mem_lbl.set_halign(gtk4::Align::Start);
+        top_mem_lbl.set_hexpand(true);
+        top_mem_lbl.set_xalign(0.0);
         top_mem_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-        top_mem_lbl.set_max_width_chars(28);
+        top_mem_lbl.set_width_chars(8);
         top_mem_pill.append(&top_mem_lbl);
         toolbar.append(&top_mem_pill);
 
-        let spacer = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
-        spacer.set_hexpand(true);
-        toolbar.append(&spacer);
-
-        let quick_mem_btn = gtk4::Button::with_label("Top Memory ↓");
+        let quick_mem_btn = gtk4::Button::with_label("Top RAM ↓");
         quick_mem_btn.add_css_class("tm-quick-sort-btn");
         quick_mem_btn.set_tooltip_text(Some("Sort processes by largest memory usage first"));
         toolbar.append(&quick_mem_btn);
 
-        let scope_bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
+        let scope_bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 2);
         scope_bar.add_css_class("tm-scope-bar");
 
         let tab_all_btn = gtk4::Button::with_label("All System");
         tab_all_btn.add_css_class("tm-scope-tab");
-        tab_all_btn.add_css_class("active");
 
         let tab_user_btn = gtk4::Button::with_label("User Processes");
         tab_user_btn.add_css_class("tm-scope-tab");
+        tab_user_btn.add_css_class("active");
 
         scope_bar.append(&tab_all_btn);
         scope_bar.append(&tab_user_btn);
@@ -186,7 +185,7 @@ impl TaskManagerPage {
         root.append(&toolbar);
 
         // Main Split: Left Process Table + Right Selected Process Details
-        let split = gtk4::Box::new(gtk4::Orientation::Horizontal, 16);
+        let split = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
         split.set_hexpand(true);
         split.set_vexpand(true);
 
@@ -195,7 +194,7 @@ impl TaskManagerPage {
         table_panel.set_hexpand(true);
         table_panel.set_vexpand(true);
 
-        let header_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        let header_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
         header_row.add_css_class("tm-table-header");
 
         let (hdr_name_btn, hdr_name_lbl) =
@@ -216,7 +215,7 @@ impl TaskManagerPage {
 
         let (hdr_mem_btn, hdr_mem_lbl) =
             build_sort_button("Memory", gtk4::Align::End, false, COL_MEM_WIDTH);
-        hdr_mem_btn.set_margin_start(10);
+        hdr_mem_btn.set_margin_start(8);
 
         let hdr_state_lbl = gtk4::Label::new(Some("State"));
         hdr_state_lbl.add_css_class("label-md-muted");
@@ -272,9 +271,10 @@ impl TaskManagerPage {
         table_panel.append(&table_stack);
 
         // Right Selected Process Details Inspector
-        let inspector = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
+        let inspector = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
         inspector.add_css_class("surface-card");
-        inspector.set_width_request(312);
+        inspector.add_css_class("tm-inspector-card");
+        inspector.set_width_request(238);
         inspector.set_hexpand(false);
         inspector.set_vexpand(false);
         inspector.set_valign(gtk4::Align::Start);
@@ -286,16 +286,19 @@ impl TaskManagerPage {
         insp_title_col.set_hexpand(true);
 
         let insp_name_lbl = gtk4::Label::new(Some("No Process Selected"));
-        insp_name_lbl.add_css_class("headline-md");
-        insp_name_lbl.set_halign(gtk4::Align::Start);
+        insp_name_lbl.add_css_class("title-md");
+        insp_name_lbl.set_halign(gtk4::Align::Fill);
+        insp_name_lbl.set_xalign(0.0);
         insp_name_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-        insp_name_lbl.set_max_width_chars(20);
+        insp_name_lbl.set_width_chars(10);
 
         let insp_meta_lbl = gtk4::Label::new(Some("Select a process row to inspect"));
-        insp_meta_lbl.add_css_class("mono-sm-muted");
+        insp_meta_lbl.add_css_class("mono-xs-muted");
         insp_meta_lbl.add_css_class("tabular-nums");
-        insp_meta_lbl.set_halign(gtk4::Align::Start);
+        insp_meta_lbl.set_halign(gtk4::Align::Fill);
+        insp_meta_lbl.set_xalign(0.0);
         insp_meta_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+        insp_meta_lbl.set_width_chars(10);
 
         insp_title_col.append(&insp_name_lbl);
         insp_title_col.append(&insp_meta_lbl);
@@ -337,14 +340,15 @@ impl TaskManagerPage {
         cmd_box.add_css_class("tm-cmd-box");
 
         let insp_cmd_val = gtk4::Label::new(Some("—"));
-        insp_cmd_val.add_css_class("mono-sm");
-        insp_cmd_val.set_halign(gtk4::Align::Start);
+        insp_cmd_val.add_css_class("mono-xs-muted");
+        insp_cmd_val.set_halign(gtk4::Align::Fill);
         insp_cmd_val.set_xalign(0.0);
         insp_cmd_val.set_wrap(true);
         insp_cmd_val.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         insp_cmd_val.set_lines(3);
         insp_cmd_val.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-        insp_cmd_val.set_max_width_chars(34);
+        insp_cmd_val.set_width_chars(18);
+        insp_cmd_val.set_max_width_chars(24);
 
         cmd_box.append(&insp_cmd_val);
         inspector.append(&cmd_box);
@@ -353,10 +357,11 @@ impl TaskManagerPage {
             "Only user-owned processes may be ended via graceful SIGTERM.",
         ));
         insp_feedback_lbl.add_css_class("body-sm-muted");
-        insp_feedback_lbl.set_halign(gtk4::Align::Start);
+        insp_feedback_lbl.set_halign(gtk4::Align::Fill);
         insp_feedback_lbl.set_xalign(0.0);
         insp_feedback_lbl.set_wrap(true);
-        insp_feedback_lbl.set_max_width_chars(36);
+        insp_feedback_lbl.set_width_chars(18);
+        insp_feedback_lbl.set_max_width_chars(26);
         inspector.append(&insp_feedback_lbl);
 
         let footer = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
@@ -375,8 +380,20 @@ impl TaskManagerPage {
         footer.append(&end_proc_btn);
         inspector.append(&footer);
 
+        let inspector_clamp = gtk4::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk4::PolicyType::Never)
+            .vscrollbar_policy(gtk4::PolicyType::Never)
+            .propagate_natural_width(false)
+            .propagate_natural_height(true)
+            .width_request(240)
+            .hexpand(false)
+            .vexpand(false)
+            .valign(gtk4::Align::Start)
+            .child(&inspector)
+            .build();
+
         split.append(&table_panel);
-        split.append(&inspector);
+        split.append(&inspector_clamp);
         root.append(&split);
 
         let inner = Rc::new(TaskManagerInner {
@@ -544,6 +561,43 @@ impl TaskManagerPage {
     pub fn top_memory_summary_text(&self) -> String {
         self.inner.top_mem_lbl.text().to_string()
     }
+
+    pub fn string_list_len_for_test(&self) -> u32 {
+        self.inner.string_list.n_items()
+    }
+
+    pub fn release_inactive_buffers(&self) {
+        let cur_items = self.inner.string_list.n_items();
+        if cur_items > 0 {
+            self.inner.syncing_model.set(true);
+            self.inner.string_list.splice(0, cur_items, &[]);
+            self.inner
+                .selection
+                .set_selected(gtk4::INVALID_LIST_POSITION);
+            self.inner.syncing_model.set(false);
+        }
+        {
+            let mut st = self.inner.state.borrow_mut();
+            st.snapshot = None;
+            st.by_pid = HashMap::new();
+            st.displayed_pids = Vec::new();
+            st.cached_cmdline = None;
+            st.view_gen = st.view_gen.wrapping_add(1).max(1);
+        }
+        {
+            let pool = self.inner.row_pool.borrow();
+            for widgets in pool.values() {
+                widgets.rendered_gen.set(0);
+                *widgets.rendered.borrow_mut() = None;
+                widgets.name_lbl.set_text("");
+                widgets.pid_lbl.set_text("");
+                widgets.user_lbl.set_text("");
+                widgets.cpu_lbl.set_text("");
+                widgets.mem_lbl.set_text("");
+                widgets.state_lbl.set_text("");
+            }
+        }
+    }
 }
 
 impl TaskManagerInner {
@@ -681,7 +735,7 @@ impl TaskManagerInner {
 
             st.displayed_pids = next_pids;
             st.selected_pid = next_selected;
-            st.view_gen = st.view_gen.wrapping_add(1);
+            st.view_gen = st.view_gen.wrapping_add(1).max(1);
             let next_len = st.displayed_pids.len();
 
             let trimmed_q = st.query.search.trim();
@@ -1157,7 +1211,7 @@ fn wire_factory(factory: &gtk4::SignalListItemFactory, inner_weak: Weak<TaskMana
         let Some(list_item) = obj.downcast_ref::<gtk4::ListItem>() else {
             return;
         };
-        let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
         row.set_hexpand(true);
 
         let name_lbl = gtk4::Label::new(None);
@@ -1166,7 +1220,7 @@ fn wire_factory(factory: &gtk4::SignalListItemFactory, inner_weak: Weak<TaskMana
         name_lbl.set_hexpand(true);
         name_lbl.set_valign(gtk4::Align::Center);
         name_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-        name_lbl.set_width_chars(12);
+        name_lbl.set_width_chars(6);
 
         let pid_lbl = gtk4::Label::new(None);
         pid_lbl.add_css_class("mono-sm-muted");
@@ -1194,46 +1248,30 @@ fn wire_factory(factory: &gtk4::SignalListItemFactory, inner_weak: Weak<TaskMana
         cpu_lbl.set_max_width_chars(1);
         cpu_lbl.set_size_request(COL_CPU_WIDTH, -1);
 
-        let mem_cell = gtk4::Box::new(gtk4::Orientation::Vertical, 3);
-        mem_cell.set_size_request(COL_MEM_WIDTH, -1);
-        mem_cell.set_margin_start(10);
-        mem_cell.set_valign(gtk4::Align::Center);
-
-        let mem_top = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
-        let mem_pct_lbl = gtk4::Label::new(None);
-        mem_pct_lbl.add_css_class("mono-xs-muted");
-        mem_pct_lbl.add_css_class("tabular-nums");
-        mem_pct_lbl.set_xalign(0.0);
-
         let mem_lbl = gtk4::Label::new(None);
         mem_lbl.add_css_class("mono-sm");
         mem_lbl.add_css_class("tabular-nums");
         mem_lbl.set_xalign(1.0);
-        mem_lbl.set_hexpand(true);
+        mem_lbl.set_valign(gtk4::Align::Center);
         mem_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
         mem_lbl.set_max_width_chars(1);
+        mem_lbl.set_margin_start(8);
+        mem_lbl.set_size_request(COL_MEM_WIDTH, -1);
 
-        mem_top.append(&mem_pct_lbl);
-        mem_top.append(&mem_lbl);
-
-        let mem_bar = gtk4::ProgressBar::new();
-        mem_bar.add_css_class("tm-mem-bar");
-        mem_cell.append(&mem_top);
-        mem_cell.append(&mem_bar);
-
-        let state_wrap = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
-        state_wrap.set_size_request(COL_STATE_WIDTH, -1);
-        state_wrap.set_halign(gtk4::Align::Start);
-        state_wrap.set_valign(gtk4::Align::Center);
-        let state_badge = StatusBadge::new(BadgeTone::Muted, false, "Sleeping");
-        state_wrap.append(state_badge.widget());
+        let state_lbl = gtk4::Label::new(Some("Sleeping"));
+        state_lbl.add_css_class("tm-state-pill");
+        state_lbl.add_css_class("tm-state-sleeping");
+        state_lbl.set_xalign(0.5);
+        state_lbl.set_valign(gtk4::Align::Center);
+        state_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+        state_lbl.set_size_request(COL_STATE_WIDTH, -1);
 
         row.append(&name_lbl);
         row.append(&pid_lbl);
         row.append(&user_lbl);
         row.append(&cpu_lbl);
-        row.append(&mem_cell);
-        row.append(&state_wrap);
+        row.append(&mem_lbl);
+        row.append(&state_lbl);
         list_item.set_child(Some(&row));
 
         if let Some(inner) = weak_setup.upgrade() {
@@ -1244,10 +1282,8 @@ fn wire_factory(factory: &gtk4::SignalListItemFactory, inner_weak: Weak<TaskMana
                     pid_lbl,
                     user_lbl,
                     cpu_lbl,
-                    mem_pct_lbl,
                     mem_lbl,
-                    mem_bar,
-                    state_badge,
+                    state_lbl,
                     rendered_gen: Cell::new(0),
                     rendered: RefCell::new(None),
                 },
@@ -1510,10 +1546,8 @@ fn populate_row_widgets(
     if prev.map_or(true, |p| p.mem_tier != mem_tier) {
         if mem_tier == ProcessMemoryTier::High {
             widgets.mem_lbl.add_css_class("tone-warning");
-            widgets.mem_pct_lbl.add_css_class("tone-warning");
         } else {
             widgets.mem_lbl.remove_css_class("tone-warning");
-            widgets.mem_pct_lbl.remove_css_class("tone-warning");
         }
     }
 
@@ -1522,22 +1556,30 @@ fn populate_row_widgets(
             || p.mem_pct_tenths != mem_pct_tenths
             || p.mem_tier != mem_tier
     }) {
-        widgets
-            .mem_lbl
-            .set_text(&format_process_memory(proc_entry.memory_bytes));
-        if total_memory_bytes > 0 && proc_entry.memory_bytes > 0 {
-            widgets.mem_pct_lbl.set_text(&format!("{mem_pct:.1}%"));
+        let mem_disp = if total_memory_bytes > 0 && proc_entry.memory_bytes > 0 {
+            format!(
+                "{} ({mem_pct:.1}%)",
+                format_process_memory(proc_entry.memory_bytes)
+            )
         } else {
-            widgets.mem_pct_lbl.set_text("");
-        }
-        apply_mem_bar_style(&widgets.mem_bar, proc_entry.memory_bytes, mem_pct, mem_tier);
+            format_process_memory(proc_entry.memory_bytes)
+        };
+        widgets.mem_lbl.set_text(&mem_disp);
     }
 
     if prev.map_or(true, |p| p.state != proc_entry.state) {
-        widgets.state_badge.set_state(
-            state_to_badge_tone(proc_entry.state),
-            proc_entry.state.label(),
-        );
+        widgets.state_lbl.set_text(proc_entry.state.label());
+        for cls in [
+            "tm-state-running",
+            "tm-state-sleeping",
+            "tm-state-warning",
+            "tm-state-danger",
+        ] {
+            widgets.state_lbl.remove_css_class(cls);
+        }
+        widgets
+            .state_lbl
+            .add_css_class(state_to_row_css_class(proc_entry.state));
     }
 
     *cache = Some(RenderedRowState {
@@ -1587,6 +1629,15 @@ fn state_to_badge_tone(state: ProcessState) -> BadgeTone {
         ProcessState::Sleeping | ProcessState::Idle | ProcessState::Other(_) => BadgeTone::Muted,
         ProcessState::DiskSleep | ProcessState::Stopped => BadgeTone::Warning,
         ProcessState::Zombie => BadgeTone::Danger,
+    }
+}
+
+fn state_to_row_css_class(state: ProcessState) -> &'static str {
+    match state {
+        ProcessState::Running => "tm-state-running",
+        ProcessState::Sleeping | ProcessState::Idle | ProcessState::Other(_) => "tm-state-sleeping",
+        ProcessState::DiskSleep | ProcessState::Stopped => "tm-state-warning",
+        ProcessState::Zombie => "tm-state-danger",
     }
 }
 

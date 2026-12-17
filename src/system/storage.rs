@@ -428,7 +428,7 @@ proc /proc proc rw,nosuid,nodev,noexec,relatime 0 0
 /dev/nvme0n1p1 /\\040notroot vfat rw,relatime 0 0
 ";
         let (dev, fs) = parse_root_mount_from_str(sample).unwrap();
-        assert_eq!(dev, "/dev/disk/by-label/MutaraOS");
+        assert_eq!(dev, "/dev/disk/by-label/Mutara OS");
         assert_eq!(fs, "ext4");
     }
 

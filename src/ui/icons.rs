@@ -92,22 +92,13 @@ impl IconTone {
     pub fn hex_for_theme(self, theme: ResolvedTheme) -> &'static str {
         match theme {
             ResolvedTheme::Dark => match self {
-                Self::Primary => "#38BDF8",
-                Self::Muted => "#9CA3AF",
-                Self::OnSurface => "#F9FAFB",
-                Self::OnPrimaryContainer => "#C4E7FF",
-                Self::OnSuccessContainer => "#6BFF8F",
-                Self::Warning => "#F59E0B",
+                Self::Primary => "#3B82F6",
+                Self::Muted => "#94A3B8",
+                Self::OnSurface => "#F1F5F9",
+                Self::OnPrimaryContainer => "#60A5FA",
+                Self::OnSuccessContainer => "#10B981",
+                Self::Warning => "#D97706",
                 Self::Danger => "#EF4444",
-            },
-            ResolvedTheme::Light => match self {
-                Self::Primary => "#0284C7",
-                Self::Muted => "#64748B",
-                Self::OnSurface => "#0F172A",
-                Self::OnPrimaryContainer => "#0369A1",
-                Self::OnSuccessContainer => "#15803D",
-                Self::Warning => "#B45309",
-                Self::Danger => "#DC2626",
             },
         }
     }

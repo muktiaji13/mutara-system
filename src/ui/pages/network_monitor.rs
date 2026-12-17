@@ -9,7 +9,6 @@ use crate::system::network_monitor::{
 use crate::ui::components::page_header::PageHeader;
 use crate::ui::components::status_badge::{BadgeTone, StatusBadge};
 use crate::ui::icons::{icon_image, IconName, IconTone};
-use crate::ui::theme::{current_resolved_theme, ResolvedTheme};
 use crate::utils::format::{format_process_memory, format_rate_bytes_per_sec};
 use gtk4::prelude::*;
 use std::cell::{Cell, RefCell};
@@ -1209,38 +1208,21 @@ fn refresh_summary_chart_and_details(inner: &NetworkMonitorInner) {
 fn draw_traffic_chart(cr: &gtk4::cairo::Context, width: i32, height: i32, series: &ChartSeries) {
     let w = width.max(1) as f64;
     let h = height.max(1) as f64;
-    let is_light = current_resolved_theme() == ResolvedTheme::Light;
 
-    // Theme-aware background (#F1F5F9 Light / #111827 Dark)
-    if is_light {
-        cr.set_source_rgb(
-            0xF1 as f64 / 255.0,
-            0xF5 as f64 / 255.0,
-            0xF9 as f64 / 255.0,
-        );
-    } else {
-        cr.set_source_rgb(
-            0x11 as f64 / 255.0,
-            0x18 as f64 / 255.0,
-            0x27 as f64 / 255.0,
-        );
-    }
+    // Mutara Dark Slate chart background (@bg_primary #0B0F19)
+    cr.set_source_rgb(
+        0x0B as f64 / 255.0,
+        0x0F as f64 / 255.0,
+        0x19 as f64 / 255.0,
+    );
     let _ = cr.paint();
 
-    // Subtle horizontal grid lines (#CBD5E1 Light / #1E293B Dark)
-    if is_light {
-        cr.set_source_rgb(
-            0xCB as f64 / 255.0,
-            0xD5 as f64 / 255.0,
-            0xE1 as f64 / 255.0,
-        );
-    } else {
-        cr.set_source_rgb(
-            0x1E as f64 / 255.0,
-            0x29 as f64 / 255.0,
-            0x3B as f64 / 255.0,
-        );
-    }
+    // Subtle horizontal grid lines (@border_subtle #1E293B)
+    cr.set_source_rgb(
+        0x1E as f64 / 255.0,
+        0x29 as f64 / 255.0,
+        0x3B as f64 / 255.0,
+    );
     cr.set_line_width(1.0);
     for frac in [0.25, 0.50, 0.75] {
         let y = (h * frac).floor() + 0.5;
@@ -1266,32 +1248,17 @@ fn draw_traffic_chart(cr: &gtk4::cairo::Context, width: i32, height: i32, series
         pad_top + usable_h * (1.0 - ratio)
     };
 
-    let (rx_r, rx_g, rx_b) = if is_light {
-        (
-            0x02 as f64 / 255.0,
-            0x84 as f64 / 255.0,
-            0xC7 as f64 / 255.0,
-        )
-    } else {
-        (
-            0x38 as f64 / 255.0,
-            0xBD as f64 / 255.0,
-            0xF8 as f64 / 255.0,
-        )
-    };
-    let (tx_r, tx_g, tx_b) = if is_light {
-        (
-            0x16 as f64 / 255.0,
-            0xA3 as f64 / 255.0,
-            0x4A as f64 / 255.0,
-        )
-    } else {
-        (
-            0x22 as f64 / 255.0,
-            0xC5 as f64 / 255.0,
-            0x5E as f64 / 255.0,
-        )
-    };
+    // Electric Blue (@accent_primary_hover #3B82F6) for Download, Emerald (@success_color #10B981) for Upload
+    let (rx_r, rx_g, rx_b) = (
+        0x3B as f64 / 255.0,
+        0x82 as f64 / 255.0,
+        0xF6 as f64 / 255.0,
+    );
+    let (tx_r, tx_g, tx_b) = (
+        0x10 as f64 / 255.0,
+        0xB9 as f64 / 255.0,
+        0x81 as f64 / 255.0,
+    );
 
     // Subtle translucent fill under Download
     cr.set_source_rgba(rx_r, rx_g, rx_b, 0.12);

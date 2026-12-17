@@ -19,7 +19,7 @@ pub const DEVELOPER_DOMAIN: &str = "github.com/muktiaji13";
 pub const SUPPORT_CONTACT: &str = "theyogapratama87@gmail.com";
 pub const SECURITY_CONTACT: &str = "theyogapratama87@gmail.com";
 
-pub const CPU_WARMUP_MS: u64 = 250;
+pub const CPU_WARMUP_MS: u64 = 600;
 pub const MIN_CPU_SAMPLE_GAP_MS: u64 = 200;
 
 pub const CONFIG_SCHEMA_VERSION: u32 = 1;
@@ -1105,7 +1105,7 @@ mod tests {
         assert_eq!(cfg.refresh.device_health_secs, 4);
         assert_eq!(cfg.refresh.task_manager_secs, 5);
         assert_eq!(cfg.refresh.network_monitor_secs, 2);
-        assert_eq!(CPU_WARMUP_MS, 250);
+        assert_eq!(CPU_WARMUP_MS, 600);
         assert_eq!(MIN_CPU_SAMPLE_GAP_MS, 200);
     }
 

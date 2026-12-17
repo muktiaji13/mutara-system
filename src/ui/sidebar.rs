@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Mukti
+//
+// Persistent 176px Mutara Control Center Left Sidebar (v0.2.0 Master Design System).
 
 use crate::system::host::HostSummary;
-use crate::ui::icons::{icon_image, set_icon_tone, IconName, IconTone};
+use crate::ui::icons::{icon_image, set_icon_tone, IconTone};
 use crate::ui::PageId;
 use gtk4::prelude::*;
 use std::rc::Rc;
@@ -23,41 +25,24 @@ impl SidebarView {
     pub fn new(host: &HostSummary, on_select: impl Fn(PageId) + 'static) -> Self {
         let on_select = Rc::new(on_select);
 
-        let root = gtk4::Box::new(gtk4::Orientation::Vertical, 24);
+        let root = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
         root.add_css_class("mutara-sidebar");
-        root.set_width_request(220);
+        root.set_width_request(176);
         root.set_hexpand(false);
         root.set_vexpand(true);
 
-        let top_group = gtk4::Box::new(gtk4::Orientation::Vertical, 24);
+        let top_group = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
 
-        let brand_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
-        brand_row.set_margin_start(4);
-        brand_row.set_margin_top(4);
-
-        let logo_box = gtk4::CenterBox::new();
-        logo_box.add_css_class("brand-logo-box");
-        logo_box.set_size_request(34, 34);
-        logo_box.set_hexpand(false);
-        logo_box.set_vexpand(false);
-        logo_box.set_valign(gtk4::Align::Center);
-        let logo_img = icon_image(IconName::MutaraLogo, IconTone::Primary, 24);
-        logo_box.set_center_widget(Some(&logo_img));
-
-        let wordmark = gtk4::Box::new(gtk4::Orientation::Vertical, 1);
-        wordmark.set_valign(gtk4::Align::Center);
-        let mutara_lbl = gtk4::Label::new(Some("Mutara"));
-        mutara_lbl.add_css_class("brand-title");
-        mutara_lbl.set_halign(gtk4::Align::Start);
-        let cc_lbl = gtk4::Label::new(Some("Control Center"));
-        cc_lbl.add_css_class("brand-subtitle");
-        cc_lbl.set_halign(gtk4::Align::Start);
-        wordmark.append(&mutara_lbl);
-        wordmark.append(&cc_lbl);
-
-        brand_row.append(&logo_box);
-        brand_row.append(&wordmark);
-        top_group.append(&brand_row);
+        let header_box = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        let section_lbl = gtk4::Label::new(Some("MUTARA SYSTEM"));
+        section_lbl.add_css_class("sidebar-section-header");
+        section_lbl.set_halign(gtk4::Align::Start);
+        let subtitle_lbl = gtk4::Label::new(Some("Control Center"));
+        subtitle_lbl.add_css_class("sidebar-subtitle");
+        subtitle_lbl.set_halign(gtk4::Align::Start);
+        header_box.append(&section_lbl);
+        header_box.append(&subtitle_lbl);
+        top_group.append(&header_box);
 
         let nav_box = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
         let mut entries = Vec::with_capacity(PageId::ALL_NAV.len());
@@ -82,25 +67,26 @@ impl SidebarView {
         spacer.set_vexpand(true);
         root.append(&spacer);
 
-        let footer = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+        let footer = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
         footer.add_css_class("sidebar-footer");
-        footer.set_margin_start(4);
-        footer.set_margin_end(4);
 
         let host_lbl = gtk4::Label::new(Some(&host.hostname));
         host_lbl.add_css_class("mono-sm");
         host_lbl.set_halign(gtk4::Align::Start);
         host_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+        host_lbl.set_max_width_chars(18);
 
         let os_lbl = gtk4::Label::new(Some(&host.os_pretty_name));
         os_lbl.add_css_class("label-sm-muted");
         os_lbl.set_halign(gtk4::Align::Start);
         os_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+        os_lbl.set_max_width_chars(20);
 
         let kernel_lbl = gtk4::Label::new(Some(&format!("Linux {}", host.kernel_release)));
-        kernel_lbl.add_css_class("mono-sm-muted");
+        kernel_lbl.add_css_class("mono-xs-muted");
         kernel_lbl.set_halign(gtk4::Align::Start);
         kernel_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+        kernel_lbl.set_max_width_chars(18);
 
         footer.append(&host_lbl);
         footer.append(&os_lbl);
@@ -133,11 +119,12 @@ impl SidebarView {
 }
 
 fn build_nav_button(page: PageId, on_select: &Rc<impl Fn(PageId) + 'static>) -> NavEntryWidgets {
-    let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
-    let icon = icon_image(page.icon(), IconTone::Muted, 18);
+    let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    let icon = icon_image(page.icon(), IconTone::Muted, 16);
     let lbl = gtk4::Label::new(Some(page.title()));
     lbl.set_halign(gtk4::Align::Start);
     lbl.set_hexpand(true);
+    lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
 
     row.append(&icon);
     row.append(&lbl);

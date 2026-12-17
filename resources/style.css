@@ -1,180 +1,232 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* Mutara Control Center — Stitch Native GTK4 Stylesheet */
+/* Mutara Control Center v0.2.0 — Centralized Mutara Master Design System Stylesheet */
+/* Consumes @define-color variables from /usr/share/mutara/design-system/tokens.css */
 
 window.mutara-window {
-    background-color: #111827;
-    color: #F9FAFB;
-    font-family: "Instrument Sans", "Ubuntu", "Inter", "Cantarell", sans-serif;
-    font-size: 14px;
+    background-color: @bg_primary;
+    color: @fg_primary;
+    font-family: "Inter", "Cantarell", sans-serif;
+    font-size: 13px;
 }
 
 .mutara-canvas {
-    background-color: #111827;
-    color: #F9FAFB;
+    background-color: @bg_primary;
+    color: @fg_primary;
 }
 
-/* Persistent 220px Left Sidebar */
+/* Flat Hover-Only Close & Clear Controls (Zero Box/Border Chrome) */
+button.mutara-flat-close,
+button.mutara-flat-close:hover,
+button.mutara-flat-close:active,
+button.mutara-flat-close:focus,
+button.mutara-flat-close:focus-visible {
+    background-image: none;
+    border: none;
+    border-color: transparent;
+    outline: none;
+    box-shadow: none;
+    min-width: 24px;
+    min-height: 24px;
+    padding: 0;
+    border-radius: 6px;
+}
+
+button.mutara-flat-close {
+    background-color: transparent;
+    color: @fg_secondary;
+}
+
+button.mutara-flat-close:hover {
+    background-color: @bg_hover;
+    color: @fg_primary;
+}
+
+button.mutara-flat-close:active {
+    background-color: @bg_active;
+    color: @fg_primary;
+}
+
+searchentry > image.right,
+entry > image.right {
+    border: none;
+    outline: none;
+    box-shadow: none;
+    border-radius: 4px;
+    padding: 2px;
+    color: @fg_secondary;
+    background-color: transparent;
+}
+
+searchentry > image.right:hover,
+entry > image.right:hover {
+    background-color: @bg_hover;
+    color: @fg_primary;
+}
+
+/* Persistent 176px Left Sidebar */
 .mutara-sidebar {
-    background-color: #0B1220;
-    color: #F9FAFB;
-    border-right: 1px solid #1E293B;
-    padding: 16px;
+    background-color: @bg_surface;
+    color: @fg_primary;
+    border-right: 1px solid @border_subtle;
+    padding: 12px 8px;
 }
 
-.brand-logo-box {
-    background-color: #0F172A;
-    border: 1px solid #334155;
-    border-radius: 7px;
-    min-width: 34px;
-    min-height: 34px;
-}
-
-.brand-title {
-    font-family: "Red Hat Display", "Ubuntu", "Inter", "Cantarell", sans-serif;
-    font-size: 15px;
+.sidebar-section-header {
+    font-size: 11px;
     font-weight: 600;
-    color: #F9FAFB;
+    letter-spacing: 0.6px;
+    color: @fg_secondary;
+    padding: 4px 8px 2px 8px;
 }
 
-.brand-subtitle {
+.sidebar-subtitle {
     font-size: 11px;
     font-weight: 500;
-    color: #9CA3AF;
-    letter-spacing: 0.2px;
+    color: @fg_disabled;
+    padding: 0 8px 4px 8px;
 }
 
 .sidebar-footer {
-    border-top: 1px solid #1E293B;
-    padding-top: 16px;
+    border-top: 1px solid @border_subtle;
+    padding: 12px 4px 0 4px;
 }
 
 .sidebar-nav-separator {
-    border-top: 1px solid #1E293B;
-    margin-top: 6px;
-    padding-top: 6px;
+    border-top: 1px solid @border_subtle;
+    margin-top: 8px;
+    padding-top: 8px;
 }
 
 button.nav-item {
     background-image: none;
     background-color: transparent;
-    color: #9CA3AF;
+    color: @fg_secondary;
     border: 1px solid transparent;
     border-radius: 6px;
-    padding: 8px 12px;
+    min-height: 30px;
+    padding: 0 8px;
     box-shadow: none;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 500;
     transition: background-color 100ms ease-out, border-color 100ms ease-out, color 100ms ease-out;
 }
 
 button.nav-item:hover {
-    background-color: #1F2937;
-    color: #F9FAFB;
+    background-color: @bg_hover;
+    color: @fg_primary;
 }
 
 button.nav-item.active {
-    background-color: #273449;
-    color: #F9FAFB;
-    border-color: #334155;
+    background-color: @accent_subtle;
+    color: @fg_primary;
+    border-color: alpha(@accent_primary_hover, 0.45);
 }
 
 button.nav-item.active label {
-    color: #F9FAFB;
+    color: @fg_primary;
+    font-weight: 600;
 }
 
-/* Typography Tokens */
+/* Typography Hierarchy (Strict 6-Tier Mutara Scale) */
 .headline-lg {
-    font-family: "Red Hat Display", "Ubuntu", "Inter", "Cantarell", sans-serif;
-    font-size: 24px;
+    font-family: "Inter", "Cantarell", sans-serif;
+    font-size: 20px;
     font-weight: 600;
-    color: #F9FAFB;
-    letter-spacing: -0.25px;
+    color: @fg_primary;
+    letter-spacing: -0.2px;
 }
 
 .headline-md {
-    font-family: "Red Hat Display", "Ubuntu", "Inter", "Cantarell", sans-serif;
-    font-size: 18px;
+    font-family: "Inter", "Cantarell", sans-serif;
+    font-size: 16px;
     font-weight: 600;
-    color: #F9FAFB;
+    color: @fg_primary;
     letter-spacing: -0.1px;
 }
 
 .title-md {
-    font-size: 15px;
+    font-size: 14px;
     font-weight: 600;
-    color: #F9FAFB;
+    color: @fg_primary;
 }
 
 .title-sm {
     font-size: 13px;
     font-weight: 600;
-    color: #F9FAFB;
+    color: @fg_primary;
 }
 
 .title-sm-muted {
     font-size: 13px;
     font-weight: 600;
-    color: #9CA3AF;
+    color: @fg_secondary;
 }
 
 .body-md {
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 400;
-    color: #F9FAFB;
+    color: @fg_primary;
 }
 
 .body-sm-muted {
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 400;
-    color: #9CA3AF;
+    color: @fg_secondary;
 }
 
 .label-lg {
     font-size: 13px;
     font-weight: 500;
-    color: #F9FAFB;
+    color: @fg_primary;
 }
 
 .label-md-muted {
     font-size: 12px;
     font-weight: 500;
-    color: #9CA3AF;
+    color: @fg_secondary;
     letter-spacing: 0.1px;
 }
 
 .label-sm-muted {
     font-size: 11px;
     font-weight: 500;
-    color: #9CA3AF;
+    color: @fg_secondary;
     letter-spacing: 0.2px;
 }
 
 .mono-md {
-    font-family: "Source Code Pro", "Ubuntu Mono", "DejaVu Sans Mono", monospace;
+    font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
     font-size: 13px;
     font-weight: 500;
-    color: #F9FAFB;
+    color: @fg_primary;
 }
 
 .mono-md-muted {
-    font-family: "Source Code Pro", "Ubuntu Mono", "DejaVu Sans Mono", monospace;
+    font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
     font-size: 13px;
     font-weight: 500;
-    color: #9CA3AF;
+    color: @fg_secondary;
 }
 
 .mono-sm {
-    font-family: "Source Code Pro", "Ubuntu Mono", "DejaVu Sans Mono", monospace;
+    font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
     font-size: 12px;
     font-weight: 400;
-    color: #F9FAFB;
+    color: @fg_primary;
 }
 
 .mono-sm-muted {
-    font-family: "Source Code Pro", "Ubuntu Mono", "DejaVu Sans Mono", monospace;
+    font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
     font-size: 12px;
     font-weight: 400;
-    color: #9CA3AF;
+    color: @fg_secondary;
+}
+
+.mono-xs-muted {
+    font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
+    font-size: 11px;
+    font-weight: 400;
+    color: @fg_secondary;
 }
 
 .tabular-nums {
@@ -182,59 +234,60 @@ button.nav-item.active label {
 }
 
 .tone-success {
-    color: #22C55E;
+    color: @success_color;
 }
 
 .tone-warning {
-    color: #F59E0B;
+    color: @warning_color;
 }
 
 .tone-danger {
-    color: #EF4444;
+    color: @danger_hover;
 }
 
 .tone-primary {
-    color: #38BDF8;
+    color: @accent_primary_hover;
 }
 
 .tone-muted {
-    color: #9CA3AF;
+    color: @fg_secondary;
 }
 
-/* Surfaces, Dividers, and Cards */
+/* Surfaces, Dividers, and Cards (radius.lg = 10px, strict 8px/16px padding) */
 .page-header-bar {
-    border-bottom: 1px solid #1E293B;
-    padding-bottom: 16px;
+    border-bottom: 1px solid @border_subtle;
+    padding-bottom: 12px;
 }
 
 .surface-card {
-    background-color: #1F2937;
-    border: 1px solid #334155;
-    border-radius: 8px;
+    background-color: @bg_surface;
+    border: 1px solid @border_subtle;
+    border-radius: 10px;
     padding: 16px;
+    box-shadow: none;
 }
 
 .surface-panel {
-    background-color: #1F2937;
-    border: 1px solid #334155;
-    border-radius: 8px;
+    background-color: @bg_surface;
+    border: 1px solid @border_subtle;
+    border-radius: 10px;
+    box-shadow: none;
 }
 
 .panel-header {
-    border-bottom: 1px solid #1E293B;
+    border-bottom: 1px solid @border_subtle;
     padding: 12px 16px;
 }
 
 .alert-row {
-    padding: 16px;
-    border-bottom: 1px solid #1E293B;
+    padding: 12px 16px;
+    border-bottom: 1px solid @border_subtle;
 }
 
 .alert-row-last {
-    padding: 16px;
+    padding: 12px 16px;
 }
 
-/* FlowBox Cleanup so GTK FlowBoxChild adds zero extra chrome */
 flowbox.metrics-grid > flowboxchild {
     padding: 0;
     margin: 0;
@@ -243,159 +296,236 @@ flowbox.metrics-grid > flowboxchild {
     outline: none;
 }
 
-/* Buttons & Interactive Cards */
+/* Standard Action Buttons (36px = 34px + 2px border, 6px radius) */
+button.btn-primary {
+    background-image: none;
+    background-color: @accent_primary;
+    color: @fg_on_accent;
+    border: 1px solid @accent_primary_hover;
+    border-radius: 6px;
+    min-height: 34px;
+    padding: 0 14px;
+    box-shadow: none;
+    font-size: 13px;
+    font-weight: 600;
+    transition: background-color 100ms ease-out, border-color 100ms ease-out;
+}
+
+button.btn-primary label {
+    color: inherit;
+}
+
+button.btn-primary:hover {
+    background-color: @accent_primary_hover;
+    border-color: @accent_primary_hover;
+}
+
+button.btn-primary:active {
+    background-color: @accent_primary_active;
+}
+
+button.btn-primary:disabled {
+    background-color: @bg_elevated;
+    color: @fg_disabled;
+    border-color: @border_subtle;
+    opacity: 0.65;
+}
+
 button.btn-secondary {
     background-image: none;
-    background-color: #1F2937;
-    color: #F9FAFB;
-    border: 1px solid #334155;
+    background-color: @bg_elevated;
+    color: @fg_primary;
+    border: 1px solid @border_control;
     border-radius: 6px;
-    padding: 8px 12px;
+    min-height: 34px;
+    padding: 0 14px;
     box-shadow: none;
     font-size: 13px;
     font-weight: 500;
     transition: border-color 100ms ease-out, background-color 100ms ease-out;
 }
 
+button.btn-secondary label {
+    color: inherit;
+}
+
 button.btn-secondary:hover {
-    border-color: #38BDF8;
-    background-color: #273449;
+    border-color: @accent_primary_hover;
+    background-color: @bg_hover;
+}
+
+button.btn-secondary:disabled {
+    opacity: 0.55;
+    color: @fg_disabled;
 }
 
 button.btn-elevated {
     background-image: none;
-    background-color: #273449;
-    color: #F9FAFB;
-    border: 1px solid #334155;
+    background-color: @bg_elevated;
+    color: @fg_primary;
+    border: 1px solid @border_control;
     border-radius: 6px;
-    padding: 8px 12px;
+    min-height: 34px;
+    padding: 0 14px;
     box-shadow: none;
     font-size: 13px;
     font-weight: 500;
-    transition: border-color 100ms ease-out;
+    transition: border-color 100ms ease-out, background-color 100ms ease-out;
 }
 
 button.btn-elevated:hover {
-    border-color: #38BDF8;
+    border-color: @accent_primary_hover;
+    background-color: @bg_hover;
+}
+
+button.btn-danger {
+    background-image: none;
+    background-color: alpha(@danger_color, 0.18);
+    color: @fg_primary;
+    border: 1px solid @danger_color;
+    border-radius: 6px;
+    min-height: 34px;
+    padding: 0 14px;
+    box-shadow: none;
+    font-size: 13px;
+    font-weight: 600;
+    transition: background-color 100ms ease-out, color 100ms ease-out;
+}
+
+button.btn-danger label {
+    color: inherit;
+}
+
+button.btn-danger:hover {
+    background-color: @danger_color;
+    color: @fg_on_accent;
+}
+
+button.btn-danger:disabled {
+    background-color: @bg_elevated;
+    color: @fg_disabled;
+    border-color: @border_subtle;
+    opacity: 0.6;
 }
 
 button.btn-link-action {
     background-image: none;
     background-color: transparent;
-    color: #38BDF8;
+    color: @accent_primary_hover;
     border: 1px solid transparent;
     border-radius: 4px;
-    padding: 4px 8px;
+    min-height: 28px;
+    padding: 0 8px;
     box-shadow: none;
     font-size: 12px;
     font-weight: 500;
 }
 
 button.btn-link-action:hover {
-    background-color: #00354A;
-    color: #C4E7FF;
+    background-color: @accent_subtle;
+    color: @fg_primary;
 }
 
 button.quick-access-card {
     background-image: none;
-    background-color: #1F2937;
-    color: #F9FAFB;
-    border: 1px solid #334155;
-    border-radius: 8px;
+    background-color: @bg_surface;
+    color: @fg_primary;
+    border: 1px solid @border_subtle;
+    border-radius: 10px;
     padding: 12px;
     box-shadow: none;
     transition: background-color 100ms ease-out, border-color 100ms ease-out;
 }
 
 button.quick-access-card:hover {
-    background-color: #273449;
-    border-color: #38BDF8;
+    background-color: @bg_elevated;
+    border-color: @accent_primary_hover;
 }
 
 /* Icon Boxes */
 .icon-box-primary {
-    background-color: #00354A;
+    background-color: @accent_subtle;
     border-radius: 6px;
     min-width: 36px;
     min-height: 36px;
 }
 
 .status-icon-box-healthy {
-    background-color: #003915;
+    background-color: alpha(@success_color, 0.16);
     border-radius: 6px;
     min-width: 40px;
     min-height: 40px;
 }
 
 .status-icon-box-warning {
-    background-color: #472A00;
+    background-color: alpha(@warning_color, 0.18);
     border-radius: 6px;
     min-width: 40px;
     min-height: 40px;
 }
 
 .status-icon-box-danger {
-    background-color: #68000A;
+    background-color: alpha(@danger_color, 0.20);
     border-radius: 6px;
     min-width: 40px;
     min-height: 40px;
 }
 
 .status-icon-box-muted {
-    background-color: #273449;
+    background-color: @bg_elevated;
     border-radius: 6px;
     min-width: 40px;
     min-height: 40px;
 }
 
 .health-strip-divider {
-    border-top: 1px solid #1E293B;
+    border-top: 1px solid @border_subtle;
     padding-top: 12px;
 }
 
 .health-inset-pill {
-    background-color: #111827;
-    border: 1px solid #1E293B;
+    background-color: @bg_primary;
+    border: 1px solid @border_subtle;
     border-radius: 6px;
-    padding: 10px 12px;
+    padding: 8px 12px;
 }
 
 .subsystem-card-header {
-    border-bottom: 1px solid #1E293B;
+    border-bottom: 1px solid @border_subtle;
     padding-bottom: 10px;
 }
 
 /* Semantic Status Badges */
 .status-badge {
     border-radius: 4px;
-    padding: 3px 8px;
+    padding: 2px 8px;
     font-size: 11px;
-    font-weight: 500;
+    font-weight: 600;
 }
 
 .badge-success {
-    background-color: #003915;
-    color: #6BFF8F;
+    background-color: alpha(@success_color, 0.18);
+    color: @success_color;
 }
 
 .badge-warning {
-    background-color: #472A00;
-    color: #FFDDB8;
+    background-color: alpha(@warning_color, 0.20);
+    color: @warning_color;
 }
 
 .badge-danger {
-    background-color: #68000A;
-    color: #FFDAD7;
+    background-color: alpha(@danger_color, 0.22);
+    color: @danger_hover;
 }
 
 .badge-info {
-    background-color: #00354A;
-    color: #C4E7FF;
+    background-color: @accent_subtle;
+    color: @accent_primary_hover;
 }
 
 .badge-muted {
-    background-color: #273449;
-    color: #9CA3AF;
+    background-color: @bg_elevated;
+    color: @fg_secondary;
 }
 
 .badge-dot {
@@ -405,28 +535,28 @@ button.quick-access-card:hover {
 }
 
 .dot-success {
-    background-color: #22C55E;
+    background-color: @success_color;
 }
 
 .dot-warning {
-    background-color: #F59E0B;
+    background-color: @warning_color;
 }
 
 .dot-danger {
-    background-color: #EF4444;
+    background-color: @danger_hover;
 }
 
 .dot-info {
-    background-color: #38BDF8;
+    background-color: @accent_primary_hover;
 }
 
 .dot-muted {
-    background-color: #9CA3AF;
+    background-color: @fg_secondary;
 }
 
-/* Metric ProgressBars */
+/* Metric ProgressBars (Inspector & Metric Cards Only) */
 progressbar.metric-bar > trough {
-    background-color: #111827;
+    background-color: @bg_primary;
     border-radius: 9999px;
     min-height: 6px;
     min-width: 0px;
@@ -434,7 +564,7 @@ progressbar.metric-bar > trough {
 }
 
 progressbar.metric-bar > trough > progress {
-    background-color: #38BDF8;
+    background-color: @accent_primary_hover;
     border-radius: 9999px;
     min-height: 6px;
     min-width: 0px;
@@ -443,23 +573,23 @@ progressbar.metric-bar > trough > progress {
 }
 
 progressbar.metric-bar.bar-warning > trough > progress {
-    background-color: #F59E0B;
+    background-color: @warning_color;
 }
 
 progressbar.metric-bar.bar-danger > trough > progress {
-    background-color: #EF4444;
+    background-color: @danger_hover;
 }
 
-/* Stage 3: Task Manager Controls, Virtualized ListView, Inspector & Modal */
+/* Task Manager: Compact 32px Toolbar & Lightweight 6-Label Tabular ListView */
 entry.tm-search-entry,
 searchentry.tm-search-entry {
     background-image: none;
-    background-color: #1F2937;
-    color: #F9FAFB;
-    border: 1px solid #334155;
+    background-color: @bg_elevated;
+    color: @fg_primary;
+    border: 1px solid @border_control;
     border-radius: 6px;
-    padding: 4px 10px;
-    min-height: 34px;
+    padding: 0 8px;
+    min-height: 30px;
     box-shadow: none;
     font-size: 13px;
 }
@@ -467,45 +597,47 @@ searchentry.tm-search-entry {
 entry.tm-search-entry > text,
 searchentry.tm-search-entry > text {
     background-color: transparent;
-    color: #F9FAFB;
+    color: @fg_primary;
 }
 
 entry.tm-search-entry > text > placeholder,
 searchentry.tm-search-entry > text > placeholder {
-    color: #9CA3AF;
+    color: @fg_secondary;
 }
 
 entry.tm-search-entry > image,
 searchentry.tm-search-entry > image {
-    color: #9CA3AF;
+    color: @fg_secondary;
 }
 
 entry.tm-search-entry:focus-within,
 searchentry.tm-search-entry:focus-within {
-    border-color: #38BDF8;
+    border-color: @border_focus;
 }
 
 .tm-scope-bar {
-    background-color: #0B1220;
-    border: 1px solid #334155;
+    background-color: @bg_primary;
+    border: 1px solid @border_control;
     border-radius: 6px;
-    padding: 3px;
+    padding: 2px;
 }
 
 .tm-top-mem-pill {
-    background-color: #0B1220;
-    border: 1px solid #1E293B;
+    background-color: @bg_elevated;
+    border: 1px solid @border_subtle;
     border-radius: 6px;
-    padding: 5px 10px;
+    min-height: 30px;
+    padding: 0 10px;
 }
 
 button.tm-quick-sort-btn {
     background-image: none;
-    background-color: #1F2937;
-    color: #9CA3AF;
-    border: 1px solid #334155;
+    background-color: @bg_elevated;
+    color: @fg_secondary;
+    border: 1px solid @border_control;
     border-radius: 6px;
-    padding: 5px 10px;
+    min-height: 30px;
+    padding: 0 12px;
     box-shadow: none;
     font-size: 12px;
     font-weight: 500;
@@ -513,23 +645,25 @@ button.tm-quick-sort-btn {
 }
 
 button.tm-quick-sort-btn:hover {
-    border-color: #38BDF8;
-    color: #F9FAFB;
+    border-color: @accent_primary_hover;
+    background-color: @bg_hover;
+    color: @fg_primary;
 }
 
 button.tm-quick-sort-btn.active {
-    background-color: #00354A;
-    border-color: #38BDF8;
-    color: #C4E7FF;
+    background-color: @accent_subtle;
+    border-color: @accent_primary_hover;
+    color: @fg_primary;
 }
 
 button.tm-scope-tab {
     background-image: none;
     background-color: transparent;
-    color: #9CA3AF;
+    color: @fg_secondary;
     border: none;
     border-radius: 4px;
-    padding: 5px 12px;
+    min-height: 26px;
+    padding: 0 8px;
     box-shadow: none;
     font-size: 12px;
     font-weight: 500;
@@ -537,244 +671,210 @@ button.tm-scope-tab {
 }
 
 button.tm-scope-tab:hover {
-    color: #F9FAFB;
+    color: @fg_primary;
 }
 
 button.tm-scope-tab.active {
-    background-color: #273449;
-    color: #38BDF8;
+    background-color: @accent_subtle;
+    color: @accent_primary_hover;
+    font-weight: 600;
 }
 
 .tm-table-header {
-    background-color: #0B1220;
-    border-bottom: 1px solid #334155;
-    border-top-left-radius: 8px;
-    border-top-right-radius: 8px;
-    padding: 6px 14px;
+    background-color: @bg_elevated;
+    border-bottom: 1px solid @border_subtle;
+    border-top-left-radius: 10px;
+    border-top-right-radius: 10px;
+    padding: 6px 12px;
 }
 
 button.tm-sort-btn {
     background-image: none;
     background-color: transparent;
-    color: #9CA3AF;
+    color: @fg_secondary;
     border: 1px solid transparent;
     border-radius: 4px;
-    padding: 3px 6px;
+    min-height: 24px;
+    padding: 2px 6px;
     box-shadow: none;
     font-size: 12px;
     font-weight: 600;
 }
 
 button.tm-sort-btn:hover {
-    background-color: #1F2937;
-    color: #F9FAFB;
+    background-color: @bg_hover;
+    color: @fg_primary;
 }
 
 button.tm-sort-btn.active {
-    background-color: #00354A;
-    border-color: #0284C7;
-    color: #38BDF8;
+    background-color: @accent_subtle;
+    border-color: alpha(@accent_primary_hover, 0.45);
+    color: @accent_primary_hover;
 }
 
 button.tm-sort-btn.active label {
-    color: #38BDF8;
+    color: @accent_primary_hover;
 }
 
 listview.tm-listview {
     background-color: transparent;
-    color: #F9FAFB;
+    color: @fg_primary;
 }
 
 listview.tm-listview > row {
     background-color: transparent;
-    border-bottom: 1px solid #1E293B;
+    border-bottom: 1px solid @border_subtle;
     border-left: 3px solid transparent;
-    padding: 7px 14px 7px 11px;
+    min-height: 32px;
+    padding: 4px 12px 4px 9px;
     margin: 0;
 }
 
+.tm-inspector-card {
+    padding: 12px;
+}
+
 listview.tm-listview > row:hover {
-    background-color: #233044;
+    background-color: @bg_hover;
 }
 
 listview.tm-listview > row:selected {
-    background-color: #273449;
-    border-left-color: #38BDF8;
-    color: #F9FAFB;
+    background-color: @accent_subtle;
+    border-left-color: @accent_primary_hover;
+    color: @fg_primary;
+}
+
+.tm-state-pill {
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.tm-state-running {
+    background-color: alpha(@success_color, 0.16);
+    color: @success_color;
+}
+
+.tm-state-sleeping {
+    background-color: @bg_elevated;
+    color: @fg_secondary;
+}
+
+.tm-state-warning {
+    background-color: alpha(@warning_color, 0.18);
+    color: @warning_color;
+}
+
+.tm-state-danger {
+    background-color: alpha(@danger_color, 0.20);
+    color: @danger_hover;
 }
 
 progressbar.tm-mem-bar > trough {
-    background-color: #111827;
+    background-color: @bg_primary;
     border-radius: 9999px;
-    min-height: 4px;
+    min-height: 6px;
     min-width: 0px;
     border: none;
 }
 
 progressbar.tm-mem-bar > trough > progress {
-    background-color: #0284C7;
+    background-color: @accent_primary;
     border-radius: 9999px;
-    min-height: 4px;
+    min-height: 6px;
     min-width: 0px;
     margin: 0;
     border: none;
 }
 
 progressbar.tm-mem-bar.mem-moderate > trough > progress {
-    background-color: #38BDF8;
+    background-color: @accent_primary_hover;
 }
 
 progressbar.tm-mem-bar.mem-high > trough > progress {
-    background-color: #F59E0B;
+    background-color: @warning_color;
 }
 
 .inspector-section-label {
     font-size: 11px;
     font-weight: 600;
     letter-spacing: 0.5px;
-    color: #38BDF8;
-}
-
-.mono-xs-muted {
-    font-family: "Source Code Pro", "Ubuntu Mono", "DejaVu Sans Mono", monospace;
-    font-size: 11px;
-    font-weight: 400;
-    color: #9CA3AF;
+    color: @accent_primary_hover;
 }
 
 .tm-cmd-box {
-    background-color: #111827;
-    border: 1px solid #1E293B;
+    background-color: @bg_primary;
+    border: 1px solid @border_subtle;
     border-radius: 6px;
-    padding: 10px 12px;
+    padding: 8px 12px;
 }
 
 .tm-inspector-footer {
-    border-top: 1px solid #1E293B;
+    border-top: 1px solid @border_subtle;
     padding-top: 12px;
 }
 
-button.btn-danger {
-    background-image: none;
-    background-color: #68000A;
-    color: #FFDAD7;
-    border: 1px solid #EF4444;
-    border-radius: 6px;
-    padding: 8px 14px;
-    box-shadow: none;
-    font-size: 13px;
-    font-weight: 500;
-    transition: background-color 100ms ease-out, color 100ms ease-out;
-}
-
-button.btn-danger label {
-    color: inherit;
-}
-
-button.btn-danger:hover {
-    background-color: #EF4444;
-    color: #410004;
-}
-
-button.btn-danger:disabled {
-    background-color: #1F2937;
-    color: #9CA3AF;
-    border-color: #334155;
-    opacity: 0.6;
-}
-
 window.mutara-modal {
-    background-color: #273449;
-    color: #F9FAFB;
+    background-color: @bg_surface;
+    color: @fg_primary;
 }
 
 .modal-card {
-    background-color: #273449;
-    border: 1px solid #334155;
-    border-radius: 8px;
+    background-color: @bg_surface;
+    border: 1px solid @border_control;
+    border-radius: 10px;
     padding: 20px;
 }
 
-/* Stage 4: Storage Analyzer Controls, Volume Selector & Explorer */
-button.btn-primary {
-    background-image: none;
-    background-color: #38BDF8;
-    color: #001E2C;
-    border: 1px solid #38BDF8;
-    border-radius: 6px;
-    padding: 7px 14px;
-    box-shadow: none;
-    font-size: 13px;
-    font-weight: 600;
-    transition: background-color 100ms ease-out, opacity 100ms ease-out;
-}
-
-button.btn-primary label {
-    color: inherit;
-}
-
-button.btn-primary:hover {
-    background-color: #7DD3FC;
-    border-color: #7DD3FC;
-}
-
-button.btn-primary:disabled {
-    background-color: #1F2937;
-    color: #9CA3AF;
-    border-color: #334155;
-    opacity: 0.65;
-}
-
-button.btn-secondary:disabled {
-    opacity: 0.55;
-}
-
+/* Storage Analyzer Controls */
 button.sa-volume-row {
     background-image: none;
     background-color: transparent;
-    color: #F9FAFB;
+    color: @fg_primary;
     border: none;
-    border-bottom: 1px solid #1E293B;
+    border-bottom: 1px solid @border_subtle;
     border-left: 3px solid transparent;
     border-radius: 0;
-    padding: 7px 14px 7px 11px;
+    padding: 8px 14px 8px 11px;
     box-shadow: none;
     transition: background-color 100ms ease-out, border-color 100ms ease-out;
 }
 
 button.sa-volume-row:hover {
-    background-color: #233044;
+    background-color: @bg_hover;
 }
 
 button.sa-volume-row.active {
-    background-color: #273449;
-    border-left-color: #38BDF8;
+    background-color: @accent_subtle;
+    border-left-color: @accent_primary_hover;
 }
 
 .sa-scan-strip {
-    background-color: #111827;
-    border: 1px solid #1E293B;
+    background-color: @bg_primary;
+    border: 1px solid @border_subtle;
     border-radius: 6px;
     padding: 8px 12px;
 }
 
 .sa-scan-strip progressbar.metric-bar > trough {
-    background-color: #1F2937;
+    background-color: @bg_elevated;
 }
 
 .sa-subbar {
-    background-color: #162032;
-    border-bottom: 1px solid #1E293B;
+    background-color: @bg_elevated;
+    border-bottom: 1px solid @border_subtle;
     padding: 6px 14px;
 }
 
 button.sa-open-btn {
     background-image: none;
-    background-color: #162032;
-    color: #38BDF8;
-    border: 1px solid #334155;
+    background-color: @bg_elevated;
+    color: @accent_primary_hover;
+    border: 1px solid @border_control;
     border-radius: 4px;
-    padding: 2px 8px;
+    min-height: 26px;
+    padding: 0 8px;
     box-shadow: none;
     font-size: 11px;
     font-weight: 600;
@@ -785,45 +885,45 @@ button.sa-open-btn label {
 }
 
 button.sa-open-btn:hover {
-    background-color: #00354A;
-    border-color: #38BDF8;
-    color: #C4E7FF;
+    background-color: @accent_subtle;
+    border-color: @accent_primary_hover;
+    color: @fg_primary;
 }
 
 button.sa-open-btn:disabled {
-    background-color: #1F2937;
-    border-color: #334155;
-    color: #9CA3AF;
+    background-color: @bg_surface;
+    border-color: @border_subtle;
+    color: @fg_disabled;
     opacity: 0.55;
 }
 
 .sa-type-pill {
-    background-color: #111827;
-    border: 1px solid #1E293B;
+    background-color: @bg_primary;
+    border: 1px solid @border_subtle;
     border-radius: 4px;
-    padding: 1px 6px;
+    padding: 2px 6px;
     font-size: 11px;
     font-weight: 500;
-    color: #9CA3AF;
+    color: @fg_secondary;
 }
 
-/* Stage 5: Network Monitor Controls, Cairo Chart Canvas & Details */
+/* Network Monitor Controls, Cairo Chart Canvas & Details */
 .nm-chart-frame {
-    background-color: #111827;
-    border: 1px solid #1E293B;
+    background-color: @bg_primary;
+    border: 1px solid @border_subtle;
     border-radius: 6px;
     padding: 2px;
 }
 
 .nm-legend-rx {
-    background-color: #38BDF8;
+    background-color: @accent_primary_hover;
     min-width: 12px;
     min-height: 3px;
     border-radius: 2px;
 }
 
 .nm-legend-tx {
-    background-color: #22C55E;
+    background-color: @success_color;
     min-width: 12px;
     min-height: 3px;
     border-radius: 2px;
@@ -831,11 +931,12 @@ button.sa-open-btn:disabled {
 
 button.nm-live-btn {
     background-image: none;
-    background-color: #1F2937;
-    color: #9CA3AF;
-    border: 1px solid #334155;
+    background-color: @bg_elevated;
+    color: @fg_secondary;
+    border: 1px solid @border_control;
     border-radius: 6px;
-    padding: 5px 12px;
+    min-height: 30px;
+    padding: 0 12px;
     box-shadow: none;
     font-size: 12px;
     font-weight: 600;
@@ -847,30 +948,31 @@ button.nm-live-btn label {
 }
 
 button.nm-live-btn:hover {
-    border-color: #38BDF8;
-    color: #F9FAFB;
+    border-color: @accent_primary_hover;
+    color: @fg_primary;
 }
 
 button.nm-live-btn.active {
-    background-color: #003915;
-    border-color: #22C55E;
-    color: #6BFF8F;
+    background-color: alpha(@success_color, 0.16);
+    border-color: @success_color;
+    color: @success_color;
 }
 
 .nm-detail-row {
-    border-bottom: 1px solid #1E293B;
+    border-bottom: 1px solid @border_subtle;
     padding-top: 5px;
     padding-bottom: 5px;
 }
 
-/* Stage 6: Startup Manager Filter Pills & Source Viewer */
+/* Startup Manager Filter Pills & Source Viewer */
 button.sm-filter-pill {
     background-image: none;
-    background-color: #111827;
-    color: #9CA3AF;
-    border: 1px solid #334155;
-    border-radius: 5px;
-    padding: 4px 9px;
+    background-color: @bg_elevated;
+    color: @fg_secondary;
+    border: 1px solid @border_control;
+    border-radius: 6px;
+    min-height: 28px;
+    padding: 0 10px;
     box-shadow: none;
     font-size: 11px;
     font-weight: 600;
@@ -882,25 +984,25 @@ button.sm-filter-pill label {
 }
 
 button.sm-filter-pill:hover {
-    background-color: #233044;
-    color: #F9FAFB;
+    background-color: @bg_hover;
+    color: @fg_primary;
 }
 
 button.sm-filter-pill.active {
-    background-color: #00354A;
-    border-color: #0284C7;
-    color: #38BDF8;
+    background-color: @accent_subtle;
+    border-color: @accent_primary_hover;
+    color: @accent_primary_hover;
 }
 
 .sm-source-view,
 textview.sm-source-view,
 textview.sm-source-view text {
-    background-color: #111827;
-    color: #E5E7EB;
-    border: 1px solid #1E293B;
+    background-color: @bg_primary;
+    color: @fg_primary;
+    border: 1px solid @border_subtle;
     border-radius: 6px;
     padding: 10px 12px;
-    font-family: "Source Code Pro", "Ubuntu Mono", "DejaVu Sans Mono", monospace;
+    font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
     font-size: 12px;
 }
 
@@ -922,41 +1024,36 @@ textview.sm-source-view text {
 }
 
 .sm-detail-row {
-    border-bottom: 1px solid #1E293B;
-    padding-top: 3px;
-    padding-bottom: 3px;
+    border-bottom: 1px solid @border_subtle;
+    padding-top: 4px;
+    padding-bottom: 4px;
 }
 
 .sm-cmd-box {
-    background-color: #111827;
-    border: 1px solid #1E293B;
+    background-color: @bg_primary;
+    border: 1px solid @border_subtle;
     border-radius: 6px;
     padding: 6px 10px;
 }
 
 .sm-inspector-footer {
-    border-top: 1px solid #1E293B;
-    padding-top: 6px;
+    border-top: 1px solid @border_subtle;
+    padding-top: 8px;
 }
 
-.sm-inspector-footer button {
-    padding-top: 5px;
-    padding-bottom: 5px;
-}
-
-/* Stage 7: System Care Category List, Audit Strip & Confirmation Warning */
+/* System Care Category List, Audit Strip & Confirmation Warning */
 .surface-panel scrolledwindow,
 .surface-panel scrolledwindow > viewport {
-    background-color: #1F2937;
+    background-color: @bg_surface;
     background-image: none;
 }
 
 .sc-category-list,
 list.sc-category-list,
 listbox.sc-category-list {
-    background-color: #1F2937;
+    background-color: @bg_surface;
     background-image: none;
-    color: #F9FAFB;
+    color: @fg_primary;
 }
 
 .sc-category-list > row,
@@ -964,9 +1061,9 @@ list.sc-category-list > row,
 listbox.sc-category-list > row {
     background-color: transparent;
     background-image: none;
-    border-bottom: 1px solid #1E293B;
+    border-bottom: 1px solid @border_subtle;
     border-left: 3px solid transparent;
-    padding: 9px 14px 9px 11px;
+    padding: 8px 14px 8px 11px;
     margin: 0;
     outline: none;
     transition: background-color 100ms ease-out;
@@ -975,136 +1072,138 @@ listbox.sc-category-list > row {
 .sc-category-list > row:hover,
 list.sc-category-list > row:hover,
 listbox.sc-category-list > row:hover {
-    background-color: #233044;
+    background-color: @bg_hover;
     background-image: none;
 }
 
 .sc-category-list > row:selected,
 list.sc-category-list > row:selected,
 listbox.sc-category-list > row:selected {
-    background-color: #273449;
+    background-color: @accent_subtle;
     background-image: none;
-    border-left-color: #38BDF8;
-    color: #F9FAFB;
+    border-left-color: @accent_primary_hover;
+    color: @fg_primary;
 }
 
 .mutara-canvas checkbutton > check,
 .sc-category-list checkbutton > check {
     background-image: none;
-    background-color: #111827;
-    border: 1px solid #475569;
+    background-color: @bg_primary;
+    border: 1px solid @border_control;
     border-radius: 4px;
-    min-width: 15px;
-    min-height: 15px;
+    min-width: 16px;
+    min-height: 16px;
 }
 
 .mutara-canvas checkbutton > check:checked,
 .sc-category-list checkbutton > check:checked {
-    background-color: #0284C7;
-    border-color: #38BDF8;
-    color: #F9FAFB;
+    background-color: @accent_primary;
+    border-color: @accent_primary_hover;
+    color: @fg_on_accent;
 }
 
 .sc-audit-strip {
-    background-color: #0B1220;
-    border-top: 1px solid #334155;
-    border-bottom-left-radius: 8px;
-    border-bottom-right-radius: 8px;
+    background-color: @bg_elevated;
+    border-top: 1px solid @border_subtle;
+    border-bottom-left-radius: 10px;
+    border-bottom-right-radius: 10px;
     padding: 6px 12px;
 }
 
 .sc-warning-box {
-    background-color: #472A00;
-    border: 1px solid #F59E0B;
+    background-color: alpha(@warning_color, 0.16);
+    border: 1px solid @warning_color;
     border-radius: 6px;
-    padding: 8px 10px;
+    padding: 8px 12px;
 }
 
 .sc-warning-text {
-    color: #FFDDB8;
+    color: @fg_primary;
     font-size: 12px;
 }
 
 button.sc-audit-btn {
     background-image: none;
-    background-color: #1F2937;
-    color: #C4E7FF;
-    border: 1px solid #334155;
-    border-radius: 4px;
-    padding: 3px 8px;
+    background-color: @bg_elevated;
+    color: @accent_primary_hover;
+    border: 1px solid @border_control;
+    border-radius: 6px;
+    min-height: 28px;
+    padding: 0 10px;
     box-shadow: none;
     font-size: 11px;
     font-weight: 600;
 }
 
 button.sc-audit-btn:hover {
-    border-color: #38BDF8;
-    background-color: #273449;
+    border-color: @accent_primary_hover;
+    background-color: @bg_hover;
 }
 
 button.sc-audit-btn:disabled {
-    background-color: #1F2937;
-    border-color: #334155;
-    color: #9CA3AF;
+    background-color: @bg_surface;
+    border-color: @border_subtle;
+    color: @fg_disabled;
     opacity: 0.55;
 }
 
-/* Stage 8: Backup & Recovery Controls, Path Pills & Conflict Policy Cards */
+/* Backup & Recovery Controls, Path Pills & Conflict Policy Cards */
 .br-control-card {
     padding: 8px 12px;
 }
 
 .br-path-pill {
-    background-color: #111827;
-    border: 1px solid #1E293B;
-    border-radius: 5px;
+    background-color: @bg_primary;
+    border: 1px solid @border_subtle;
+    border-radius: 6px;
     padding: 4px 8px;
 }
 
 .br-danger-box {
-    background-color: #450A0A;
-    border: 1px solid #EF4444;
+    background-color: alpha(@danger_color, 0.18);
+    border: 1px solid @danger_color;
     border-radius: 6px;
-    padding: 8px 10px;
+    padding: 8px 12px;
 }
 
 .br-danger-text {
-    color: #FECACA;
+    color: @fg_primary;
     font-size: 12px;
 }
 
 .br-info-box {
-    background-color: #0C2D48;
-    border: 1px solid #0284C7;
+    background-color: @accent_subtle;
+    border: 1px solid @accent_primary_hover;
     border-radius: 6px;
-    padding: 8px 10px;
+    padding: 8px 12px;
 }
 
 .br-info-text {
-    color: #C4E7FF;
+    color: @fg_primary;
     font-size: 12px;
 }
 
 button.br-policy-btn {
     background-image: none;
-    background-color: #111827;
-    color: #E5E7EB;
-    border: 1px solid #334155;
+    background-color: @bg_elevated;
+    color: @fg_primary;
+    border: 1px solid @border_control;
     border-radius: 6px;
-    padding: 7px 10px;
+    min-height: 30px;
+    padding: 6px 10px;
     box-shadow: none;
     transition: background-color 100ms ease-out, border-color 100ms ease-out;
 }
 
 button.br-policy-btn:hover {
-    background-color: #1E293B;
-    border-color: #38BDF8;
+    background-color: @bg_hover;
+    border-color: @accent_primary_hover;
 }
 
 button.br-policy-btn.active {
-    background-color: #00354A;
-    border-color: #38BDF8;
-    color: #F9FAFB;
+    background-color: @accent_subtle;
+    border-color: @accent_primary_hover;
+    color: @fg_primary;
 }
 
 button.br-policy-btn:disabled {
@@ -1112,9 +1211,9 @@ button.br-policy-btn:disabled {
 }
 
 .br-type-pill {
-    background-color: #111827;
-    color: #C4E7FF;
-    border: 1px solid #334155;
+    background-color: @bg_primary;
+    color: @accent_primary_hover;
+    border: 1px solid @border_control;
     border-radius: 4px;
     padding: 2px 6px;
     font-size: 11px;
@@ -1123,64 +1222,65 @@ button.br-policy-btn:disabled {
 
 button.br-row-remove-btn {
     background-image: none;
-    background-color: #111827;
-    color: #9CA3AF;
-    border: 1px solid #334155;
-    border-radius: 4px;
-    padding: 2px 7px;
+    background-color: transparent;
+    color: @fg_secondary;
+    border: none;
+    border-radius: 6px;
+    min-height: 26px;
+    padding: 0 8px;
     box-shadow: none;
     font-size: 11px;
     font-weight: 600;
 }
 
 button.br-row-remove-btn:hover {
-    background-color: #450A0A;
-    border-color: #EF4444;
-    color: #FECACA;
+    background-color: alpha(@danger_color, 0.18);
+    color: @danger_hover;
 }
 
 button.br-row-remove-btn:disabled {
     opacity: 0.50;
 }
 
-/* Stage 9: Settings & Application Configuration Controls */
+/* Settings, System Tuner Tabs & Environment Profile Controls */
 .st-card {
     padding: 12px 14px;
 }
 
 .st-interval-row {
-    border-bottom: 1px solid #1E293B;
-    padding-top: 7px;
-    padding-bottom: 7px;
+    border-bottom: 1px solid @border_subtle;
+    padding-top: 6px;
+    padding-bottom: 6px;
 }
 
 .st-interval-row-last {
-    padding-top: 7px;
+    padding-top: 6px;
     padding-bottom: 4px;
 }
 
 .st-val-pill {
-    background-color: #00354A;
-    color: #C4E7FF;
-    border: 1px solid #0284C7;
-    border-radius: 5px;
+    background-color: @accent_subtle;
+    color: @fg_primary;
+    border: 1px solid alpha(@accent_primary_hover, 0.55);
+    border-radius: 6px;
     padding: 3px 8px;
     min-width: 38px;
-    font-family: "Source Code Pro", "Ubuntu Mono", "DejaVu Sans Mono", monospace;
+    font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
     font-size: 12px;
     font-weight: 600;
 }
 
 button.st-step-btn {
     background-image: none;
-    background-color: #111827;
-    color: #F9FAFB;
-    border: 1px solid #334155;
-    border-radius: 5px;
-    padding: 2px 8px;
-    min-width: 26px;
+    background-color: @bg_elevated;
+    color: @fg_primary;
+    border: 1px solid @border_control;
+    border-radius: 6px;
+    min-height: 28px;
+    min-width: 28px;
+    padding: 0 8px;
     box-shadow: none;
-    font-family: "Source Code Pro", "Ubuntu Mono", "DejaVu Sans Mono", monospace;
+    font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
     font-size: 12px;
     font-weight: 600;
 }
@@ -1190,37 +1290,47 @@ button.st-step-btn label {
 }
 
 button.st-step-btn:hover {
-    background-color: #273449;
-    border-color: #38BDF8;
+    background-color: @bg_hover;
+    border-color: @accent_primary_hover;
 }
 
 button.st-step-btn:disabled {
     opacity: 0.45;
 }
 
-button.st-theme-btn {
+button.st-theme-btn,
+button.st-env-btn {
     background-image: none;
-    background-color: #111827;
-    color: #E5E7EB;
-    border: 1px solid #334155;
+    background-color: @bg_elevated;
+    color: @fg_primary;
+    border: 1px solid @border_control;
     border-radius: 6px;
-    padding: 6px 10px;
+    min-height: 30px;
+    padding: 0 12px;
     box-shadow: none;
-    transition: background-color 100ms ease-out, border-color 100ms ease-out;
+    font-size: 12px;
+    font-weight: 600;
+    transition: background-color 100ms ease-out, border-color 100ms ease-out, color 100ms ease-out;
 }
 
-button.st-theme-btn:hover {
-    background-color: #1E293B;
-    border-color: #38BDF8;
+button.st-theme-btn label,
+button.st-env-btn label {
+    color: inherit;
 }
 
-button.st-theme-btn.active {
-    background-color: #00354A;
-    border-color: #38BDF8;
-    color: #F9FAFB;
+button.st-theme-btn:hover,
+button.st-env-btn:hover {
+    background-color: @bg_hover;
+    border-color: @accent_primary_hover;
+}
+
+button.st-theme-btn.active,
+button.st-env-btn.active {
+    background-color: @accent_subtle;
+    border-color: @accent_primary_hover;
+    color: @accent_primary_hover;
 }
 
 .st-action-bar {
     padding: 8px 14px;
 }
-

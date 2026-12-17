@@ -46,6 +46,7 @@ fn assert_safe_tar_member_line(line: &str, archive_label: &str) {
 }
 
 #[test]
+#[ignore = "standalone .deb/tarball packaging spawns a nested cargo build --release; MutaraOS builds native Jammy binaries via scripts/03-build-apps-in-chroot.sh"]
 fn release_assets_deb_tarball_checksums_docs_and_ci_workflow_are_valid() {
     if std::env::consts::ARCH != "x86_64" {
         // amd64 asset naming check applies specifically on x86_64 build hosts

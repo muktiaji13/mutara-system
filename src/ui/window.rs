@@ -37,11 +37,19 @@ use crate::ui::PageId;
 use gtk4::gdk;
 use gtk4::glib;
 use gtk4::prelude::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
+
+pub fn trim_process_heap() {
+    #[cfg(target_env = "gnu")]
+    // SAFETY: `malloc_trim(0)` asks glibc's allocator to release free top-of-heap pages back to the OS.
+    unsafe {
+        let _ = libc::malloc_trim(0);
+    }
+}
 
 #[derive(Default)]
 struct ActiveTimers {
@@ -905,6 +913,7 @@ pub struct MutaraShell {
     backup_recovery_worker: Rc<BackupRecoveryWorker>,
     tuner_worker: Rc<SystemTunerWorker>,
     net_ctrl: Rc<RefCell<NetControlState>>,
+    task_manager_slot: Rc<RefCell<Option<TaskManagerPage>>>,
     storage_analyzer_slot: Rc<RefCell<Option<StorageAnalyzerPage>>>,
     network_monitor_slot: Rc<RefCell<Option<NetworkMonitorPage>>>,
     startup_manager_slot: Rc<RefCell<Option<StartupManagerPage>>>,
@@ -1193,7 +1202,7 @@ impl MutaraShell {
         let net_ctrl_for_notify = net_ctrl.clone();
         let dash_for_notify = dashboard_slot.clone();
         let dh_for_notify = device_health_slot;
-        let tm_for_notify = task_manager_slot;
+        let tm_for_notify = task_manager_slot.clone();
         let sa_for_notify = storage_analyzer_slot.clone();
         let nm_for_notify = network_monitor_slot.clone();
         let sm_for_notify = startup_manager_slot.clone();
@@ -1202,6 +1211,7 @@ impl MutaraShell {
         let tuner_worker_for_notify = tuner_worker.clone();
         let tuner_for_notify = system_tuner_slot.clone();
         let init_dashboard_interval = clean_cfg.refresh.dashboard_secs.max(1);
+        let prev_active_cell = Rc::new(Cell::new(PageId::Dashboard));
 
         stack.connect_visible_child_name_notify(move |stk| {
             let _keep_registrations = (
@@ -1222,6 +1232,7 @@ impl MutaraShell {
                 .visible_child_name()
                 .and_then(|n| PageId::from_stack_name(&n))
                 .unwrap_or(PageId::Dashboard);
+            let prev_active = prev_active_cell.replace(active);
             sidebar_for_notify.set_active(active);
 
             reg_for_notify.borrow_mut().ensure_built(active);
@@ -1230,6 +1241,9 @@ impl MutaraShell {
                 worker_for_notify.deactivate_and_reset();
                 if let Some(tm) = tm_for_notify.borrow().as_ref() {
                     tm.set_refreshing(false);
+                    if prev_active == PageId::TaskManager {
+                        tm.release_inactive_buffers();
+                    }
                 }
             }
             if active != PageId::StorageAnalyzer && storage_worker_for_notify.active_scan_id() != 0
@@ -1264,6 +1278,14 @@ impl MutaraShell {
                         sc.mark_scan_cancelled();
                     }
                 }
+            }
+            if prev_active != active
+                && matches!(
+                    prev_active,
+                    PageId::TaskManager | PageId::StorageAnalyzer | PageId::SystemCare
+                )
+            {
+                trim_process_heap();
             }
             if active != PageId::BackupRecovery
                 && (backup_recovery_worker_for_notify.active_source_preview_epoch() != 0
@@ -1394,6 +1416,7 @@ impl MutaraShell {
             backup_recovery_worker,
             tuner_worker,
             net_ctrl,
+            task_manager_slot,
             storage_analyzer_slot,
             network_monitor_slot,
             startup_manager_slot,
@@ -1418,6 +1441,10 @@ impl MutaraShell {
 
     pub fn settings_page(&self) -> Option<SettingsPage> {
         self.settings_slot.borrow().clone()
+    }
+
+    pub fn task_manager_page(&self) -> Option<TaskManagerPage> {
+        self.task_manager_slot.borrow().clone()
     }
 
     pub fn network_monitor_page(&self) -> Option<NetworkMonitorPage> {
@@ -2381,11 +2408,11 @@ pub fn build_application_window_with_report(
         .and_downcast::<gdk::Monitor>()
         .map(|m| {
             let g = m.geometry();
-            (g.width().clamp(760, 1280), g.height().clamp(480, 800))
+            (g.width().clamp(860, 1120), g.height().clamp(560, 700))
         })
-        .unwrap_or((1280, 800));
-    let min_w = def_w.min(760);
-    let min_h = def_h.min(480);
+        .unwrap_or((1120, 700));
+    let min_w = def_w.min(860);
+    let min_h = def_h.min(560);
 
     let window = gtk4::ApplicationWindow::builder()
         .application(app)

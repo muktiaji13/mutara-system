@@ -86,4 +86,29 @@ mod tests {
         let deb_desktop = include_str!("../packaging/debian/org.mutara.ControlCenter.desktop");
         assert_eq!(desktop, deb_desktop);
     }
+
+    #[test]
+    fn cli_launch_options_parse_page_window_size_and_screenshot() {
+        use mutara_control_center::app::parse_launch_options;
+        use mutara_control_center::ui::PageId;
+
+        let parsed = parse_launch_options([
+            "--page",
+            "task-manager",
+            "--window-size",
+            "900x600",
+            "--screenshot-out",
+            "/tmp/v020-cc-tm.png",
+        ])
+        .expect("valid flags")
+        .expect("non-help launch options");
+        assert_eq!(parsed.initial_page, Some(PageId::TaskManager));
+        assert_eq!(parsed.window_size, Some((900, 600)));
+        assert!(!parsed.maximize);
+        assert_eq!(
+            parsed.screenshot_out.as_deref(),
+            Some(std::path::Path::new("/tmp/v020-cc-tm.png"))
+        );
+        assert!(parse_launch_options(["--page", "unknown-module"]).is_err());
+    }
 }

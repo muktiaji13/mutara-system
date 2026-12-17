@@ -138,7 +138,7 @@ fn complete_linux_install_desktop_registration_reinstall_and_safe_uninstall_work
     );
     assert_eq!(
         parse_desktop_key(&desktop_txt, "Icon"),
-        Some("org.mutara.ControlCenter")
+        Some("mutara-control-center")
     );
     assert_eq!(parse_desktop_key(&desktop_txt, "Terminal"), Some("false"));
     assert_eq!(
@@ -249,7 +249,7 @@ info = gio.g_desktop_app_info_new(b"org.mutara.ControlCenter.desktop")
 assert info, "GIO g_desktop_app_info_new failed to resolve org.mutara.ControlCenter.desktop"
 assert gio.g_app_info_get_display_name(info) == b"Mutara Control Center"
 assert gio.g_app_info_should_show(info) == 1
-assert gio.g_desktop_app_info_get_string(info, b"Icon") == b"org.mutara.ControlCenter"
+assert gio.g_desktop_app_info_get_string(info, b"Icon") == b"mutara-control-center"
 assert gio.g_desktop_app_info_get_string(info, b"StartupWMClass") == b"org.mutara.ControlCenter"
 
 for query in (b"mutara", b"control", b"backup"):

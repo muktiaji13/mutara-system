@@ -795,7 +795,7 @@ impl Default for TaskManagerQuery {
     fn default() -> Self {
         Self {
             search: String::new(),
-            scope: ProcessScope::AllSystem,
+            scope: ProcessScope::UserProcesses,
             sort_by: ProcessSortColumn::Cpu,
             sort_order: SortOrder::Descending,
         }
@@ -1395,9 +1395,19 @@ mod tests {
             sample_entry(6310, "code-oss", Some(1000), 2.1, 684_000_000, false),
         ];
 
-        // Default query: AllSystem, Cpu Descending
+        // Default query: UserProcesses, Cpu Descending
         let q_default = TaskManagerQuery::default();
-        let idx = query_processes(&entries, &q_default, 1000);
+        assert_eq!(q_default.scope, ProcessScope::UserProcesses);
+        let idx_user = query_processes(&entries, &q_default, 1000);
+        let default_user_pids: Vec<u32> = idx_user.iter().map(|&i| entries[i].pid).collect();
+        assert_eq!(default_user_pids, vec![4821, 2148, 6310]);
+
+        // AllSystem scope, Cpu Descending
+        let q_all = TaskManagerQuery {
+            scope: ProcessScope::AllSystem,
+            ..TaskManagerQuery::default()
+        };
+        let idx = query_processes(&entries, &q_all, 1000);
         let pids: Vec<u32> = idx.iter().map(|&i| entries[i].pid).collect();
         assert_eq!(pids, vec![4821, 2148, 6310, 88, 1]);
 
@@ -1405,7 +1415,7 @@ mod tests {
         let q_mem = TaskManagerQuery {
             sort_by: ProcessSortColumn::Memory,
             sort_order: SortOrder::Descending,
-            ..TaskManagerQuery::default()
+            ..q_all.clone()
         };
         let mem_pids: Vec<u32> = query_processes(&entries, &q_mem, 1000)
             .iter()
@@ -1417,7 +1427,7 @@ mod tests {
         let q_name = TaskManagerQuery {
             sort_by: ProcessSortColumn::Name,
             sort_order: SortOrder::Ascending,
-            ..TaskManagerQuery::default()
+            ..q_all.clone()
         };
         let name_pids: Vec<u32> = query_processes(&entries, &q_name, 1000)
             .iter()
@@ -1429,7 +1439,7 @@ mod tests {
         let q_pid = TaskManagerQuery {
             sort_by: ProcessSortColumn::Pid,
             sort_order: SortOrder::Ascending,
-            ..TaskManagerQuery::default()
+            ..q_all
         };
         let asc_pids: Vec<u32> = query_processes(&entries, &q_pid, 1000)
             .iter()

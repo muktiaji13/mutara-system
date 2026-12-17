@@ -9,6 +9,42 @@ pub mod theme;
 pub mod window;
 
 use crate::ui::icons::IconName;
+use std::path::Path;
+
+const SYSTEM_TOKENS_CSS_PATH: &str = "/usr/share/mutara/design-system/tokens.css";
+
+// Compile-time fallback synchronized with `design-system/tokens.json` (used before OS install).
+const FALLBACK_MUTARA_TOKENS_CSS: &str = r#"/* Fallback Mutara Design System tokens.css */
+@define-color bg_primary #0B0F19;
+@define-color bg_surface #111827;
+@define-color bg_elevated #182235;
+@define-color bg_hover #1E293B;
+@define-color bg_active #243247;
+
+@define-color glass_panel alpha(@bg_primary, 0.9);
+@define-color glass_floating alpha(@bg_surface, 0.94);
+
+@define-color accent_primary #2563EB;
+@define-color accent_primary_hover #3B82F6;
+@define-color accent_primary_active #1D4ED8;
+@define-color accent_subtle alpha(@accent_primary, 0.18);
+@define-color accent_secondary #06B6D4;
+
+@define-color fg_primary #F1F5F9;
+@define-color fg_secondary #94A3B8;
+@define-color fg_disabled #64748B;
+@define-color fg_on_accent #F8FAFC;
+
+@define-color border_subtle #1E293B;
+@define-color border_control #334155;
+@define-color border_focus #3B82F6;
+@define-color border_glass alpha(@fg_secondary, 0.16);
+
+@define-color danger_color #DC2626;
+@define-color danger_hover #EF4444;
+@define-color success_color #10B981;
+@define-color warning_color #D97706;
+"#;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PageId {
@@ -104,10 +140,43 @@ impl PageId {
     }
 }
 
+fn load_tokens_css_source() -> String {
+    if let Ok(override_path) = std::env::var("MUTARA_TOKENS_CSS") {
+        let p = Path::new(override_path.trim());
+        if p.is_file() {
+            if let Ok(txt) = std::fs::read_to_string(p) {
+                if txt.contains("@define-color bg_primary") {
+                    return txt;
+                }
+            }
+        }
+    }
+    let sys_path = Path::new(SYSTEM_TOKENS_CSS_PATH);
+    if sys_path.is_file() {
+        if let Ok(txt) = std::fs::read_to_string(sys_path) {
+            if txt.contains("@define-color bg_primary") {
+                return txt;
+            }
+        }
+    }
+    FALLBACK_MUTARA_TOKENS_CSS.to_string()
+}
+
+pub fn build_combined_stylesheet() -> String {
+    let tokens = load_tokens_css_source();
+    let app_css = include_str!("../../resources/style.css");
+    let mut combined = String::with_capacity(tokens.len() + app_css.len() + 2);
+    combined.push_str(&tokens);
+    combined.push('\n');
+    combined.push_str(app_css);
+    combined
+}
+
 pub fn load_css_provider() -> gtk4::CssProvider {
     let provider = gtk4::CssProvider::new();
+    let combined = build_combined_stylesheet();
     #[allow(deprecated)]
-    provider.load_from_data(include_str!("../../resources/style.css"));
+    provider.load_from_data(&combined);
     provider
 }
 
@@ -135,12 +204,12 @@ mod tests {
             let rendered = render_svg_markup(icon, IconTone::Primary);
             assert!(rendered.contains("<svg"));
             assert!(!rendered.contains("currentColor"));
-            assert!(rendered.contains("#38BDF8"));
+            assert!(rendered.contains("#3B82F6"));
         }
     }
 
     #[test]
-    fn theme_resolution_and_light_icon_hex_palette_behave_deterministically() {
+    fn theme_resolution_enforces_centralized_mutara_dark_slate_identity() {
         use crate::ui::icons::render_svg_markup_for_theme;
         use crate::ui::theme::{
             resolve_theme_from_system_values, resolve_theme_from_system_values_with_hint,
@@ -148,33 +217,17 @@ mod tests {
         };
 
         assert_eq!(
-            resolve_theme_from_system_values(Some("prefer-dark"), Some("Yaru"), None),
+            resolve_theme_from_system_values(Some("prefer-dark"), Some("Mutara-Dark"), None),
             ResolvedTheme::Dark
         );
         assert_eq!(
             resolve_theme_from_system_values_with_hint(
-                Some("default"),
+                Some("prefer-light"),
                 Some("Adwaita"),
                 None,
-                Some(true)
+                Some(false)
             ),
             ResolvedTheme::Dark
-        );
-        assert_eq!(
-            resolve_theme_from_system_values(Some("prefer-light"), Some("Yaru-dark"), None),
-            ResolvedTheme::Light
-        );
-        assert_eq!(
-            resolve_theme_from_system_values(Some("default"), Some("Yaru-dark"), None),
-            ResolvedTheme::Dark
-        );
-        assert_eq!(
-            resolve_theme_from_system_values(Some("default"), Some("Yaru"), Some("Adwaita:dark")),
-            ResolvedTheme::Dark
-        );
-        assert_eq!(
-            resolve_theme_from_system_values(Some("default"), Some("Yaru"), None),
-            ResolvedTheme::Light
         );
         assert_eq!(
             resolve_theme_from_system_values(None, None, None),
@@ -186,12 +239,9 @@ mod tests {
             IconTone::OnSurface,
             ResolvedTheme::Dark,
         );
-        let light_refresh = render_svg_markup_for_theme(
-            IconName::Refresh,
-            IconTone::OnSurface,
-            ResolvedTheme::Light,
-        );
-        assert!(dark_refresh.contains("#F9FAFB"));
-        assert!(light_refresh.contains("#0F172A"));
+        assert!(dark_refresh.contains("#F1F5F9"));
+        let combined = build_combined_stylesheet();
+        assert!(combined.contains("@define-color bg_primary #0B0F19;"));
+        assert!(combined.contains("button.mutara-flat-close"));
     }
 }

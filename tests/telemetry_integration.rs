@@ -229,11 +229,21 @@ fn live_process_collector_enumerates_real_processes_and_keeps_dashboard_isolated
         .iter()
         .all(|p| (0.0..=100.0).contains(&p.cpu_percent)));
 
-    let sorted = query_processes(
+    let sorted_user = query_processes(
         &second.processes,
         &TaskManagerQuery::default(),
         current_effective_uid(),
     );
-    assert_eq!(sorted.len(), second.total_processes);
+    assert!(!sorted_user.is_empty() && sorted_user.len() <= second.total_processes);
+
+    let sorted_all = query_processes(
+        &second.processes,
+        &TaskManagerQuery {
+            scope: mutara_control_center::system::process::ProcessScope::AllSystem,
+            ..TaskManagerQuery::default()
+        },
+        current_effective_uid(),
+    );
+    assert_eq!(sorted_all.len(), second.total_processes);
     assert_eq!(dash.debug_tracked_process_count(), 0);
 }
