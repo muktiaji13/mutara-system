@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Mukti
 
+use gtk4::glib;
+use gtk4::prelude::*;
 use mutara_control_center::app::is_running_as_root;
 use mutara_control_center::config::{
     load_config_from_dir, AppConfig, ConfigLoadStatus, RefreshIntervals, ThemePreference,
@@ -19,8 +21,6 @@ use mutara_control_center::ui::theme::{
 };
 use mutara_control_center::ui::window::MutaraShell;
 use mutara_control_center::ui::PageId;
-use gtk4::glib;
-use gtk4::prelude::*;
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -95,7 +95,12 @@ fn verify_stylesheet_and_icons() {
             "Centralized Mutara stylesheet missing required token/rule: {required}"
         );
     }
-    for forbidden in ["Red Hat Display", "Instrument Sans", "Source Code Pro", ".brand-logo-box"] {
+    for forbidden in [
+        "Red Hat Display",
+        "Instrument Sans",
+        "Source Code Pro",
+        ".brand-logo-box",
+    ] {
         assert!(
             !combined_css.contains(forbidden),
             "Centralized Mutara stylesheet must not contain legacy token: {forbidden}"
@@ -417,7 +422,10 @@ fn verify_task_manager_page_sorting_filtering_and_inspector() {
 
     // Verify 6-label lightweight tabular rows: ZERO gtk4::ProgressBar widgets inside tm-listview!
     let mut tm_widgets = Vec::new();
-    collect_descendants(perf_page.widget().upcast_ref::<gtk4::Widget>(), &mut tm_widgets);
+    collect_descendants(
+        perf_page.widget().upcast_ref::<gtk4::Widget>(),
+        &mut tm_widgets,
+    );
     let list_view_w = tm_widgets
         .iter()
         .find(|w| w.has_css_class("tm-listview"))
@@ -483,8 +491,9 @@ fn verify_task_manager_page_sorting_filtering_and_inspector() {
     );
 
     // Verify leaving active TaskManager triggers synchronous + worker post-shrink + idle post-unbind heap trims and stays <= 42 MiB RssAnon
-    let trim_shell =
-        mutara_control_center::ui::window::MutaraShell::new(mutara_control_center::config::AppConfig::default());
+    let trim_shell = mutara_control_center::ui::window::MutaraShell::new(
+        mutara_control_center::config::AppConfig::default(),
+    );
     trim_shell.navigate_to(mutara_control_center::ui::PageId::TaskManager);
     let warm_until = Instant::now() + Duration::from_millis(720);
     while Instant::now() < warm_until {
@@ -3560,7 +3569,10 @@ fn verify_software_updates_page_tabs_modes_bluetooth_and_900x600_fit() {
 
     // Verify strict 4-tab separation: Dev Toolchains (5), Kali-Sec Packs (3), Android (1)
     page.select_tab_for_test(SoftwareSubTab::DeveloperToolchains);
-    assert_eq!(page.active_tab_for_test(), SoftwareSubTab::DeveloperToolchains);
+    assert_eq!(
+        page.active_tab_for_test(),
+        SoftwareSubTab::DeveloperToolchains
+    );
     assert_eq!(page.visible_pack_cards_for_test().len(), 5);
     assert!(page
         .visible_pack_cards_for_test()
@@ -3601,7 +3613,8 @@ fn verify_software_updates_page_tabs_modes_bluetooth_and_900x600_fit() {
 
     page.trigger_mode_for_test(OsEnvMode::RamSaver);
     let rs_deadline = Instant::now() + Duration::from_secs(2);
-    while (page.active_mode_for_test() != OsEnvMode::RamSaver || page.is_bluetooth_active_for_test())
+    while (page.active_mode_for_test() != OsEnvMode::RamSaver
+        || page.is_bluetooth_active_for_test())
         && Instant::now() < rs_deadline
     {
         while ctx.iteration(false) {}

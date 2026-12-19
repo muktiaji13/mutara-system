@@ -6,9 +6,7 @@
 // Developer Toolchains, Kali-Sec Packs, and Waydroid + Cage Android (.apk) runtime.
 
 use crate::utils::format::sanitize_display_text;
-use mutara_tuner::sysadmin::{
-    parse_apt_upgradable_output, OsEnvMode, PackId, UpgradablePackage,
-};
+use mutara_tuner::sysadmin::{parse_apt_upgradable_output, OsEnvMode, PackId, UpgradablePackage};
 use std::collections::VecDeque;
 use std::fs;
 use std::io::{BufRead, BufReader};
@@ -353,11 +351,7 @@ fn run_external_command_streaming(
         tail
     });
 
-    let code = child
-        .wait()
-        .ok()
-        .and_then(|st| st.code())
-        .unwrap_or(1);
+    let code = child.wait().ok().and_then(|st| st.code()).unwrap_or(1);
     let mut merged = out_handle.join().unwrap_or_default();
     let err_tail = err_handle.join().unwrap_or_default();
     for line in err_tail {
@@ -410,11 +404,7 @@ fn execute_request_blocking(
     match req {
         SoftwareActionRequest::ScanState => {
             let snap = collect_software_snapshot();
-            let count = snap
-                .upgradable
-                .as_ref()
-                .map(|u| u.len())
-                .unwrap_or(0);
+            let count = snap.upgradable.as_ref().map(|u| u.len()).unwrap_or(0);
             let headline = if count == 0 {
                 "Package cache is up to date.".to_string()
             } else {
@@ -498,11 +488,7 @@ fn execute_request_blocking(
         SoftwareActionRequest::RefreshAptAndScan => {
             let (code, out) = run_privileged_helper_streaming(&["apt-refresh"], tx);
             let snap = collect_software_snapshot();
-            let count = snap
-                .upgradable
-                .as_ref()
-                .map(|u| u.len())
-                .unwrap_or(0);
+            let count = snap.upgradable.as_ref().map(|u| u.len()).unwrap_or(0);
             let headline = if code == 0 {
                 if count == 0 {
                     "APT repositories refreshed — all packages are up to date.".to_string()
@@ -585,9 +571,8 @@ fn execute_request_blocking(
                 if Path::new(&android_bin).is_file() {
                     match Command::new(&android_bin).arg("launch").spawn() {
                         Ok(_) => {
-                            let msg =
-                                "Launching Waydroid Android window inside Cage X11 kiosk…"
-                                    .to_string();
+                            let msg = "Launching Waydroid Android window inside Cage X11 kiosk…"
+                                .to_string();
                             emit_log_lines(tx, &msg);
                             (0, msg)
                         }

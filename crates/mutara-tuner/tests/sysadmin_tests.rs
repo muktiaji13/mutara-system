@@ -8,9 +8,11 @@ use mutara_tuner::sysadmin::{
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+type RecordedCall = (String, Vec<String>, Vec<(String, String)>);
+
 #[derive(Default)]
 struct MockRunner {
-    calls: Vec<(String, Vec<String>, Vec<(String, String)>)>,
+    calls: Vec<RecordedCall>,
     files: HashMap<PathBuf, Vec<u8>>,
     existing_paths: HashSet<PathBuf>,
 }
@@ -164,8 +166,11 @@ fn strictly_separates_developer_toolchains_kali_sec_packs_and_android_subsystem(
 #[test]
 fn mode_transitions_never_autostart_bluetooth_or_waydroid_and_ram_saver_stops_both() {
     let mut runner = MockRunner::with_existing(&["/usr/sbin/rfkill", "/proc/sys/vm/drop_caches"]);
-    execute_sysadmin_command(&SysAdminCommand::ApplyMode(OsEnvMode::RamSaver), &mut runner)
-        .expect("ram-saver succeeds");
+    execute_sysadmin_command(
+        &SysAdminCommand::ApplyMode(OsEnvMode::RamSaver),
+        &mut runner,
+    )
+    .expect("ram-saver succeeds");
 
     assert!(runner.has_call("systemctl", &["stop", "bluetooth.service"]));
     assert!(runner.has_call("systemctl", &["stop", "waydroid-container.service"]));
@@ -190,9 +195,9 @@ fn mode_transitions_never_autostart_bluetooth_or_waydroid_and_ram_saver_stops_bo
     let forbidden_start = runner.calls.iter().any(|(prog, args, _)| {
         prog == "systemctl"
             && args.first().map(String::as_str) == Some("start")
-            && args.iter().any(|a| {
-                a.contains("bluetooth") || a.contains("waydroid") || a.contains("blueman")
-            })
+            && args
+                .iter()
+                .any(|a| a.contains("bluetooth") || a.contains("waydroid") || a.contains("blueman"))
     });
     assert!(
         !forbidden_start,
@@ -213,13 +218,26 @@ fn android_waydroid_pack_disables_autostart_immediately_after_init() {
     .expect("android-waydroid install succeeds");
 
     let apt_idx = runner
-        .index_of_call("apt-get", &["install", "-y", "--no-install-recommends", "waydroid", "cage", "lxc"])
+        .index_of_call(
+            "apt-get",
+            &[
+                "install",
+                "-y",
+                "--no-install-recommends",
+                "waydroid",
+                "cage",
+                "lxc",
+            ],
+        )
         .expect("must install waydroid cage lxc");
     let init_idx = runner
         .index_of_call("waydroid", &["init", "-s", "VANILLA", "-f"])
         .expect("must initialize VANILLA waydroid image");
     let disable_idx = runner
-        .index_of_call("systemctl", &["disable", "--now", "waydroid-container.service"])
+        .index_of_call(
+            "systemctl",
+            &["disable", "--now", "waydroid-container.service"],
+        )
         .expect("must immediately disable waydroid-container.service at boot");
 
     assert!(apt_idx < init_idx && init_idx < disable_idx);
@@ -276,10 +294,7 @@ fn dev_node_stages_gpg_outside_world_writable_tmp_unlinks_temp_and_passes_dpkg_c
         }
     }
     assert!(
-        runner.has_call(
-            "rm",
-            &["-f", "/etc/apt/keyrings/.nodesource.asc.tmp"],
-        ),
+        runner.has_call("rm", &["-f", "/etc/apt/keyrings/.nodesource.asc.tmp"],),
         "Temporary armored NodeSource GPG key must be unlinked after dearmoring"
     );
 

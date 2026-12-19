@@ -11,25 +11,13 @@ use gtk4::prelude::*;
 use std::path::PathBuf;
 use std::time::Duration;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct LaunchOptions {
     pub initial_page: Option<PageId>,
     pub screenshot_out: Option<PathBuf>,
     pub window_size: Option<(i32, i32)>,
     pub maximize: bool,
     pub quit_after_ms: Option<u64>,
-}
-
-impl Default for LaunchOptions {
-    fn default() -> Self {
-        Self {
-            initial_page: None,
-            screenshot_out: None,
-            window_size: None,
-            maximize: false,
-            quit_after_ms: None,
-        }
-    }
 }
 
 pub fn parse_launch_options<I, S>(args: I) -> Result<Option<LaunchOptions>, String>
@@ -83,7 +71,8 @@ where
                     .next()
                     .ok_or_else(|| "Missing WxH after --window-size".to_string())?;
                 let raw_sz = sz_item.as_ref().trim();
-                let Some((w_str, h_str)) = raw_sz.split_once('x').or_else(|| raw_sz.split_once('X'))
+                let Some((w_str, h_str)) =
+                    raw_sz.split_once('x').or_else(|| raw_sz.split_once('X'))
                 else {
                     return Err(format!("Invalid --window-size '{raw_sz}' (expected WxH)"));
                 };

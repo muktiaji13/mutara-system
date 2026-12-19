@@ -130,7 +130,9 @@ jobs:
           test -x /usr/bin/mutara-control-center
           test -x /usr/bin/mutara-tuner
           test -x /usr/libexec/mutara-tuner-helper
+          test -x /usr/libexec/mutara-sysadmin-helper
           test -f /usr/share/polkit-1/actions/org.mutara.SystemTuner.policy
+          test -f /usr/share/polkit-1/actions/org.mutara.SysAdmin.policy
           /usr/bin/mutara-tuner inspect >/dev/null
           desktop-file-validate /usr/share/applications/org.mutara.ControlCenter.desktop
           sudo apt-get remove -y mutara-control-center

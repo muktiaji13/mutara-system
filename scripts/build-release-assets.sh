@@ -106,7 +106,9 @@ BINARY_SRC=""
 if [[ -n "${EXPLICIT_BINARY}" ]]; then
     [[ -f "${EXPLICIT_BINARY}" ]] || die "Specified binary '${EXPLICIT_BINARY}' does not exist."
     BINARY_SRC="${EXPLICIT_BINARY}"
-    if ! is_clean_elf "${REPO_ROOT}/target/release/mutara-tuner" || ! is_clean_elf "${REPO_ROOT}/target/release/mutara-tuner-helper"; then
+    if ! is_clean_elf "${REPO_ROOT}/target/release/mutara-tuner" \
+        || ! is_clean_elf "${REPO_ROOT}/target/release/mutara-tuner-helper" \
+        || ! is_clean_elf "${REPO_ROOT}/target/release/mutara-sysadmin-helper"; then
         if command -v cargo >/dev/null 2>&1; then
             info "Building path-remapped System Tuner companion binaries..."
             build_remapped_release
@@ -115,7 +117,8 @@ if [[ -n "${EXPLICIT_BINARY}" ]]; then
 elif [[ "${FORCE_BUILD}" -eq 0 ]] \
     && is_clean_elf "${REPO_ROOT}/target/release/mutara-control-center" \
     && is_clean_elf "${REPO_ROOT}/target/release/mutara-tuner" \
-    && is_clean_elf "${REPO_ROOT}/target/release/mutara-tuner-helper"; then
+    && is_clean_elf "${REPO_ROOT}/target/release/mutara-tuner-helper" \
+    && is_clean_elf "${REPO_ROOT}/target/release/mutara-sysadmin-helper"; then
     BINARY_SRC="${REPO_ROOT}/target/release/mutara-control-center"
 else
     command -v cargo >/dev/null 2>&1 || die "'cargo' is required to build the path-remapped release binaries."
@@ -177,11 +180,17 @@ fi
 if [[ -f "${REPO_ROOT}/target/release/mutara-tuner-helper" ]]; then
     install -m 0755 "${REPO_ROOT}/target/release/mutara-tuner-helper" "${BUNDLE_ROOT}/mutara-tuner-helper"
 fi
+if [[ -f "${REPO_ROOT}/target/release/mutara-sysadmin-helper" ]]; then
+    install -m 0755 "${REPO_ROOT}/target/release/mutara-sysadmin-helper" "${BUNDLE_ROOT}/mutara-sysadmin-helper"
+fi
 if [[ -f "${REPO_ROOT}/packaging/polkit/org.mutara.SystemTuner.policy" ]]; then
     install -m 0644 "${REPO_ROOT}/packaging/polkit/org.mutara.SystemTuner.policy" "${BUNDLE_ROOT}/packaging/polkit/org.mutara.SystemTuner.policy"
 fi
+if [[ -f "${REPO_ROOT}/packaging/polkit/org.mutara.SysAdmin.policy" ]]; then
+    install -m 0644 "${REPO_ROOT}/packaging/polkit/org.mutara.SysAdmin.policy" "${BUNDLE_ROOT}/packaging/polkit/org.mutara.SysAdmin.policy"
+fi
 
-for bundled_elf in "${BUNDLE_ROOT}/mutara-control-center" "${BUNDLE_ROOT}/mutara-tuner" "${BUNDLE_ROOT}/mutara-tuner-helper"; do
+for bundled_elf in "${BUNDLE_ROOT}/mutara-control-center" "${BUNDLE_ROOT}/mutara-tuner" "${BUNDLE_ROOT}/mutara-tuner-helper" "${BUNDLE_ROOT}/mutara-sysadmin-helper"; do
     if [[ -f "${bundled_elf}" ]]; then
         if command -v strip >/dev/null 2>&1; then
             strip --strip-unneeded "${bundled_elf}"
@@ -246,7 +255,7 @@ if [[ -f "\${SELF_DIR}/scripts/install.sh" && ( -f "\${SELF_DIR}/mutara-control-
   exec bash "\${SELF_DIR}/scripts/install.sh" "\$@"
 fi
 
-REPO_SLUG="muktiaji13/mutara-control-center"
+REPO_SLUG="muktiaji13/mutara-system"
 VER="${VERSION}"
 TAG="v\${VER}"
 DEB_NAME="mutara-control-center_\${VER}_${ARCH_LABEL}.deb"

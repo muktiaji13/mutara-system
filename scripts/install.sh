@@ -217,7 +217,7 @@ if [[ "${SKIP_DEP_CHECK}" -eq 0 ]]; then
         fi
         if echo "${LDD_OUT}" | grep -qE "(version .* not found|undefined symbol:)"; then
             echo "${LDD_OUT}" | grep -E "(version .* not found|undefined symbol:)" | head -n 10 >&2
-            die "Incompatible system library ABI (requires glibc >= 2.34 and GTK4 >= 4.10)."
+            die "Incompatible system library ABI (requires glibc >= 2.34 and GTK4 >= 4.6)."
         fi
     fi
 
@@ -307,6 +307,24 @@ if [[ "${USER_MODE}" -eq 0 ]]; then
     if [[ -f "${POLICY_SRC}" ]]; then
         info "Installing Polkit policy to ${STAGE_PREFIX}/share/polkit-1/actions/org.mutara.SystemTuner.policy..."
         install_atomic 0644 "${POLICY_SRC}" "${STAGE_PREFIX}/share/polkit-1/actions/org.mutara.SystemTuner.policy"
+    fi
+
+    SYSADMIN_HELPER_SRC=""
+    for cand in "${BIN_SRC_DIR}/mutara-sysadmin-helper" "${REPO_ROOT}/mutara-sysadmin-helper" "${REPO_ROOT}/target/release/mutara-sysadmin-helper"; do
+        if [[ -f "${cand}" && -x "${cand}" ]]; then
+            SYSADMIN_HELPER_SRC="${cand}"
+            break
+        fi
+    done
+    if [[ -n "${SYSADMIN_HELPER_SRC}" ]]; then
+        info "Installing SysAdmin privileged helper to ${STAGE_PREFIX}/libexec/mutara-sysadmin-helper..."
+        install_atomic 0755 "${SYSADMIN_HELPER_SRC}" "${STAGE_PREFIX}/libexec/mutara-sysadmin-helper"
+    fi
+
+    SYSADMIN_POLICY_SRC="${REPO_ROOT}/packaging/polkit/org.mutara.SysAdmin.policy"
+    if [[ -f "${SYSADMIN_POLICY_SRC}" ]]; then
+        info "Installing Polkit policy to ${STAGE_PREFIX}/share/polkit-1/actions/org.mutara.SysAdmin.policy..."
+        install_atomic 0644 "${SYSADMIN_POLICY_SRC}" "${STAGE_PREFIX}/share/polkit-1/actions/org.mutara.SysAdmin.policy"
     fi
 fi
 

@@ -114,7 +114,9 @@ remove_owned_file() {
 remove_owned_file "${BIN_FILE}"
 remove_owned_file "${PREFIX}/bin/mutara-tuner"
 remove_owned_file "${PREFIX}/libexec/mutara-tuner-helper"
+remove_owned_file "${PREFIX}/libexec/mutara-sysadmin-helper"
 remove_owned_file "${PREFIX}/share/polkit-1/actions/org.mutara.SystemTuner.policy"
+remove_owned_file "${PREFIX}/share/polkit-1/actions/org.mutara.SysAdmin.policy"
 remove_owned_file "${DESKTOP_FILE}"
 
 if [[ -f "${LEGACY_DESKTOP}" && ! -L "${LEGACY_DESKTOP}" ]]; then

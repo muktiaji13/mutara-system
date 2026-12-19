@@ -200,8 +200,9 @@ impl SoftwareUpdatesPage {
         apt_bar.add_css_class("st-card");
 
         let apt_status_badge = StatusBadge::new(BadgeTone::Info, true, "Ready");
-        let apt_summary_lbl =
-            gtk4::Label::new(Some("On-demand APT updater (0 background auto-update timers)."));
+        let apt_summary_lbl = gtk4::Label::new(Some(
+            "On-demand APT updater (0 background auto-update timers).",
+        ));
         apt_summary_lbl.add_css_class("label-sm-muted");
         apt_summary_lbl.set_hexpand(true);
         apt_summary_lbl.set_halign(gtk4::Align::Fill);
@@ -229,7 +230,10 @@ impl SoftwareUpdatesPage {
         let apt_list_box = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
         apt_list_card.append(&apt_list_box);
         updates_tab.append(&apt_list_card);
-        tab_stack.add_named(&updates_tab, Some(SoftwareSubTab::SystemUpdates.stack_name()));
+        tab_stack.add_named(
+            &updates_tab,
+            Some(SoftwareSubTab::SystemUpdates.stack_name()),
+        );
 
         // Tab B: Developer Toolchains (strictly DevRust, DevNode, DevPython, DevFlutter, DevAgy)
         let dev_tab = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
@@ -290,8 +294,7 @@ impl SoftwareUpdatesPage {
         actrl_hdr.add_css_class("inspector-section-label");
         actrl_hdr.set_hexpand(true);
         actrl_hdr.set_halign(gtk4::Align::Start);
-        let android_runtime_badge =
-            StatusBadge::new(BadgeTone::Muted, true, "Stopped (0 MB RAM)");
+        let android_runtime_badge = StatusBadge::new(BadgeTone::Muted, true, "Stopped (0 MB RAM)");
         actrl_top.append(&actrl_hdr);
         actrl_top.append(android_runtime_badge.widget());
         android_ctrl_card.append(&actrl_top);
@@ -521,7 +524,11 @@ impl SoftwareUpdatesPage {
         } else {
             "Stopping Bluetooth service and blocking radio…"
         };
-        dispatch_action(&self.inner, SoftwareActionRequest::SetBluetooth(enable), msg);
+        dispatch_action(
+            &self.inner,
+            SoftwareActionRequest::SetBluetooth(enable),
+            msg,
+        );
     }
 
     pub fn trigger_install_pack_for_test(&self, pack: PackId) {
@@ -702,9 +709,7 @@ fn wire_controls(inner: &Rc<SoftwareUpdatesInner>) {
             let Some(rc) = wk.upgrade() else {
                 return;
             };
-            let parent_win = btn
-                .root()
-                .and_then(|r| r.downcast::<gtk4::Window>().ok());
+            let parent_win = btn.root().and_then(|r| r.downcast::<gtk4::Window>().ok());
             let chooser = gtk4::FileChooserNative::new(
                 Some("Select Android Package (.apk)"),
                 parent_win.as_ref(),
@@ -874,11 +879,7 @@ fn drain_worker_events(inner: &Rc<SoftwareUpdatesInner>) -> Option<SoftwareActio
     completed
 }
 
-fn dispatch_action(
-    inner: &Rc<SoftwareUpdatesInner>,
-    req: SoftwareActionRequest,
-    status_msg: &str,
-) {
+fn dispatch_action(inner: &Rc<SoftwareUpdatesInner>, req: SoftwareActionRequest, status_msg: &str) {
     let show_log = !matches!(req, SoftwareActionRequest::ScanState);
     let touches_apt = matches!(
         req,
@@ -1040,17 +1041,7 @@ fn set_active_cls(btn: &gtk4::Button, active: bool) {
 }
 
 fn sync_ui(inner: &SoftwareUpdatesInner) {
-    let (
-        active_mode,
-        bt_on,
-        active_tab,
-        upg_count,
-        sec_count,
-        busy,
-        apt_scanning,
-        headline,
-        packs,
-    ) = {
+    let (active_mode, bt_on, active_tab, upg_count, sec_count, busy, apt_scanning, headline, packs) = {
         let st = inner.state.borrow();
         let sec = st.upgradable.iter().filter(|p| p.is_security).count();
         (
@@ -1084,11 +1075,15 @@ fn sync_ui(inner: &SoftwareUpdatesInner) {
     for (t, btn) in &inner.tab_buttons {
         set_active_cls(btn, *t == active_tab);
     }
-    inner.tab_stack.set_visible_child_name(active_tab.stack_name());
+    inner
+        .tab_stack
+        .set_visible_child_name(active_tab.stack_name());
 
     let apt_busy = busy || apt_scanning;
     if busy {
-        inner.apt_status_badge.set_state(BadgeTone::Info, "Working…");
+        inner
+            .apt_status_badge
+            .set_state(BadgeTone::Info, "Working…");
     } else if apt_scanning {
         inner
             .apt_status_badge
@@ -1098,9 +1093,10 @@ fn sync_ui(inner: &SoftwareUpdatesInner) {
             .apt_status_badge
             .set_state(BadgeTone::Success, "Up to Date");
     } else if sec_count > 0 {
-        inner
-            .apt_status_badge
-            .set_state(BadgeTone::Warning, &format!("{upg_count} Updates ({sec_count} Sec)"));
+        inner.apt_status_badge.set_state(
+            BadgeTone::Warning,
+            &format!("{upg_count} Updates ({sec_count} Sec)"),
+        );
     } else {
         inner
             .apt_status_badge
@@ -1109,7 +1105,9 @@ fn sync_ui(inner: &SoftwareUpdatesInner) {
     inner.apt_summary_lbl.set_text(&headline);
     inner.apt_scan_btn.set_sensitive(!apt_busy);
     inner.apt_refresh_btn.set_sensitive(!apt_busy);
-    inner.apt_upgrade_btn.set_sensitive(!apt_busy && upg_count > 0);
+    inner
+        .apt_upgrade_btn
+        .set_sensitive(!apt_busy && upg_count > 0);
     inner.log_close_btn.set_sensitive(!busy);
 
     let mut android_installed = false;

@@ -197,9 +197,8 @@ impl SettingsPage {
         env_top.append(theme_active_badge.widget());
         env_card.append(&env_top);
 
-        let token_desc = gtk4::Label::new(Some(
-            "Theme: Mutara Dark (Slate) — Centralized tokens.css",
-        ));
+        let token_desc =
+            gtk4::Label::new(Some("Theme: Mutara Dark (Slate) — Centralized tokens.css"));
         token_desc.add_css_class("mono-xs-muted");
         token_desc.set_halign(gtk4::Align::Start);
         token_desc.set_ellipsize(gtk4::pango::EllipsizeMode::End);

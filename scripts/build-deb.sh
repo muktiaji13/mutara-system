@@ -114,7 +114,9 @@ BINARY_SRC=""
 if [[ -n "${EXPLICIT_BINARY}" ]]; then
     [[ -f "${EXPLICIT_BINARY}" ]] || die "Specified binary '${EXPLICIT_BINARY}' does not exist."
     BINARY_SRC="${EXPLICIT_BINARY}"
-    if ! is_clean_elf "${REPO_ROOT}/target/release/mutara-tuner" || ! is_clean_elf "${REPO_ROOT}/target/release/mutara-tuner-helper"; then
+    if ! is_clean_elf "${REPO_ROOT}/target/release/mutara-tuner" \
+        || ! is_clean_elf "${REPO_ROOT}/target/release/mutara-tuner-helper" \
+        || ! is_clean_elf "${REPO_ROOT}/target/release/mutara-sysadmin-helper"; then
         if command -v cargo >/dev/null 2>&1; then
             info "Building path-remapped System Tuner companion binaries..."
             build_remapped_release
@@ -122,7 +124,8 @@ if [[ -n "${EXPLICIT_BINARY}" ]]; then
     fi
 elif is_clean_elf "${REPO_ROOT}/target/release/mutara-control-center" \
     && is_clean_elf "${REPO_ROOT}/target/release/mutara-tuner" \
-    && is_clean_elf "${REPO_ROOT}/target/release/mutara-tuner-helper"; then
+    && is_clean_elf "${REPO_ROOT}/target/release/mutara-tuner-helper" \
+    && is_clean_elf "${REPO_ROOT}/target/release/mutara-sysadmin-helper"; then
     BINARY_SRC="${REPO_ROOT}/target/release/mutara-control-center"
 else
     command -v cargo >/dev/null 2>&1 || die "Path-remapped release binaries missing and 'cargo' is not installed."
@@ -174,7 +177,8 @@ fi
 for staged_bin in \
     "${STAGE_DIR}/usr/bin/mutara-control-center" \
     "${STAGE_DIR}/usr/bin/mutara-tuner" \
-    "${STAGE_DIR}/usr/libexec/mutara-tuner-helper"; do
+    "${STAGE_DIR}/usr/libexec/mutara-tuner-helper" \
+    "${STAGE_DIR}/usr/libexec/mutara-sysadmin-helper"; do
     if [[ -f "${staged_bin}" ]]; then
         if command -v strip >/dev/null 2>&1; then
             strip --strip-unneeded "${staged_bin}"
@@ -208,7 +212,7 @@ Architecture: ${DEB_ARCH}
 Installed-Size: ${INSTALLED_KB}
 Maintainer: Mukti <theyogapratama87@gmail.com>
 Homepage: https://github.com/muktiaji13/mutara-system
-Depends: libc6 (>= 2.34), libgtk-4-1 (>= 4.10), libcairo2, libglib2.0-0t64 (>= 2.76) | libglib2.0-0 (>= 2.76), libgcc-s1 (>= 4.2), librsvg2-common
+Depends: libc6 (>= 2.34), libgtk-4-1 (>= 4.6), libcairo2, libglib2.0-0t64 (>= 2.72) | libglib2.0-0 (>= 2.72), libgcc-s1 (>= 4.2), librsvg2-common
 Recommends: desktop-file-utils, xdg-desktop-portal-gtk | xdg-desktop-portal, gsettings-desktop-schemas, pkexec | policykit-1
 Description: Native GTK4 system management and hardware-aware tuning utility for MutaraOS
  Mutara Control Center consolidates system health overview, hardware

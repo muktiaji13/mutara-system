@@ -213,7 +213,14 @@ impl PackId {
             Self::DevPython => &["pipx"],
             Self::DevFlutter => &["clang", "cmake", "ninja"],
             Self::DevAgy => &["agy"],
-            Self::SecRecon => &["nmap", "tcpdump", "socat", "whois", "traceroute", "arp-scan"],
+            Self::SecRecon => &[
+                "nmap",
+                "tcpdump",
+                "socat",
+                "whois",
+                "traceroute",
+                "arp-scan",
+            ],
             Self::SecWeb => &["gobuster", "ffuf", "sqlmap", "nikto", "whatweb"],
             Self::SecAudit => &["tshark", "wireshark", "john", "hydra"],
             Self::AndroidWaydroid => &["waydroid", "cage"],
@@ -286,7 +293,7 @@ fn parse_apt_sim_inst_line(line: &str) -> Option<UpgradablePackage> {
     let suite = p_tokens
         .next()
         .unwrap_or("jammy")
-        .trim_end_matches(|c: char| c == '[' || c == ']')
+        .trim_end_matches(['[', ']'])
         .to_string();
     let is_security = suite.to_ascii_lowercase().contains("security");
 
@@ -313,11 +320,7 @@ fn parse_apt_list_line(line: &str) -> Option<UpgradablePackage> {
 
     let installed_version = if let Some(from_idx) = line.find("upgradable from:") {
         let after_from = &line[from_idx + "upgradable from:".len()..];
-        after_from
-            .trim()
-            .trim_end_matches(']')
-            .trim()
-            .to_string()
+        after_from.trim().trim_end_matches(']').trim().to_string()
     } else {
         "installed".to_string()
     };
@@ -357,12 +360,16 @@ where
         [cmd, state] if cmd == "bluetooth" => match state.as_str() {
             "on" => Ok(SysAdminCommand::BluetoothSet(true)),
             "off" => Ok(SysAdminCommand::BluetoothSet(false)),
-            _ => Err(format!("Unsupported bluetooth state '{state}' (expected on|off)")),
+            _ => Err(format!(
+                "Unsupported bluetooth state '{state}' (expected on|off)"
+            )),
         },
         [cmd, state] if cmd == "android" => match state.as_str() {
             "start" => Ok(SysAdminCommand::AndroidService { start: true }),
             "stop" => Ok(SysAdminCommand::AndroidService { start: false }),
-            _ => Err(format!("Unsupported android action '{state}' (expected start|stop)")),
+            _ => Err(format!(
+                "Unsupported android action '{state}' (expected start|stop)"
+            )),
         },
         [cmd] if cmd == "apt-refresh" => Ok(SysAdminCommand::AptRefresh),
         [cmd] if cmd == "apt-upgrade" => Ok(SysAdminCommand::AptUpgrade),
@@ -528,10 +535,7 @@ pub fn execute_sysadmin_command(
     runner: &mut dyn CommandRunner,
 ) -> Result<String, String> {
     let base_env: [(&str, &str); 1] = [("PATH", SAFE_PATH)];
-    let apt_env: [(&str, &str); 2] = [
-        ("PATH", SAFE_PATH),
-        ("DEBIAN_FRONTEND", "noninteractive"),
-    ];
+    let apt_env: [(&str, &str); 2] = [("PATH", SAFE_PATH), ("DEBIAN_FRONTEND", "noninteractive")];
 
     match cmd {
         SysAdminCommand::ApplyMode(mode) => match mode {
@@ -591,7 +595,12 @@ pub fn execute_sysadmin_command(
                 if let Some(rfkill) = resolve_rfkill_path(runner) {
                     let _ = runner.run(rfkill, &["unblock", "bluetooth"], &base_env);
                 }
-                run_checked(runner, "systemctl", &["start", "bluetooth.service"], &base_env)?;
+                run_checked(
+                    runner,
+                    "systemctl",
+                    &["start", "bluetooth.service"],
+                    &base_env,
+                )?;
                 Ok("Bluetooth service started.".to_string())
             } else {
                 let _ = runner.run("systemctl", &["stop", "bluetooth.service"], &base_env);

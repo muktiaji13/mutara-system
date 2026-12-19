@@ -1,20 +1,18 @@
-# Mutara Control Center v0.2.3: End-User Installation Guide
+# Mutara System (`org.mutara.ControlCenter`) v0.3.0: Installation Guide
 
-This guide covers installing, verifying, launching, and uninstalling prebuilt **Mutara Control Center** (`org.mutara.ControlCenter` v0.2.3, including **Mutara System Tuner** `mutara-tuner`) release packages on `x86_64` (`amd64`) Linux systems, without needing a Rust compiler or source checkout.
+This guide covers installing, verifying, launching, and uninstalling prebuilt **Mutara System** (`mutara-control-center` `v0.3.0`, including `mutara-tuner`, `mutara-tuner-helper`, and `mutara-sysadmin-helper`) release packages on **MutaraOS 0.3.0+ LTS (Slate)** and compatible `x86_64` (`amd64`) Linux distributions.
 
-> **Important:** Always run `mutara-control-center` as your **normal desktop user** (never via `sudo` or as `root`). Only system-wide installation and removal commands use `sudo`.
+> **Important:** Mutara System is designed specifically for **MutaraOS**. While its centralized Slate CSS design system includes an embedded compile-time fallback palette and icons, OS control features in **Software & Updates** require MutaraOS's Polkit policies and `/usr/local/bin/mutara-*` runtime scripts. Always launch `mutara-control-center` as your **normal desktop user** (never as `root`).
 
 ---
 
-## 1. Verify Downloaded Release Files (Recommended)
+## 1. Verify Downloaded Release Files
 
-Download `SHA256SUMS` into the same folder as your `.deb`, `install.sh`, or `.tar.gz` file and run:
+Download `SHA256SUMS` into the same directory as your `.deb`, `install.sh`, or `.tar.gz` file and run:
 
 ```bash
-# Verify whichever release file(s) you downloaded:
 sha256sum -c --ignore-missing SHA256SUMS
-
-# Or, if you downloaded all release assets (.deb, .tar.gz, install.sh, and INSTALL.md):
+# Or, when all 4 assets are present:
 sha256sum -c SHA256SUMS
 ```
 
@@ -22,101 +20,54 @@ Proceed only when every downloaded file reports **`OK`**.
 
 ---
 
-## 2. Install Mutara Control Center
+## 2. Install Mutara System
 
-Choose **Option A** (Debian/Ubuntu `.deb` package), **Option B** (standalone `install.sh` auto-installer), or **Option C** (portable `.tar.gz` bundle).
-
-### Option A: Ubuntu 24.04 LTS / MutaraOS / Linux Mint 22 / Debian 13+ (`.deb` Package)
-
-`apt` installs the binary, `mutara-tuner`, Polkit helper policy, `hicolor` application icons (`16×16` to `512×512` PNG + scalable SVG), and the desktop launcher while resolving runtime libraries automatically:
+### Option A: `.deb` Package (MutaraOS / Ubuntu / Debian)
 
 ```bash
 sudo apt update
-sudo apt install -y ./mutara-control-center_0.2.3_amd64.deb
+sudo apt install -y ./mutara-control-center_0.3.0_amd64.deb
 ```
 
-### Option B: Standalone `install.sh` Script (Arch Linux / Ubuntu / Fedora / Any `x86_64` Distro)
-
-`install.sh` verifies `SHA256SUMS` and installs via `.deb` (`apt-get`) on Ubuntu/Debian or via the portable `.tar.gz` bundle on Arch Linux, Fedora, and other distros:
+### Option B: Standalone `install.sh` Auto-Installer
 
 ```bash
-curl -fsSLO https://github.com/muktiaji13/mutara-control-center/releases/latest/download/install.sh
+curl -fsSLO https://github.com/muktiaji13/mutara-system/releases/latest/download/install.sh
 chmod +x install.sh
-sudo ./install.sh          # System-wide install into /usr
-# OR per-user install into ~/.local (no sudo required):
-./install.sh --user
+sudo ./install.sh
 ```
 
 ### Option C: Portable Linux Bundle (`mutara-control-center-linux-amd64.tar.gz`)
 
-Use this archive on Fedora Workstation 38+, Arch Linux, openSUSE Tumbleweed, or for unprivileged per-user installation (`~/.local`) without `sudo`:
-
-1. **Ensure runtime libraries are installed** (see Section 3 below).
-2. **Extract and run the installer:**
-   ```bash
-   tar -xzf mutara-control-center-linux-amd64.tar.gz
-   cd mutara-control-center-0.2.3-linux-amd64
-
-   # System-wide install into /usr (recommended):
-   sudo ./install.sh
-
-   # OR per-user install into ~/.local (no sudo required):
-   ./install.sh --user
-   ```
+```bash
+tar -xzf mutara-control-center-linux-amd64.tar.gz
+cd mutara-control-center-0.3.0-linux-amd64
+sudo ./install.sh
+```
 
 ---
 
-## 3. System Runtime Dependencies
+## 3. Runtime Dependencies
 
-`mutara-control-center` dynamically links against native host GTK4 (`>= 4.10`) and GNU `glibc` (`>= 2.34`):
-
-- **Required:** `glibc >= 2.34`, `GTK4 >= 4.10` (`libgtk-4.so.1`), `GLib/GIO >= 2.76`, `Cairo`, `libgcc_s`.
-- **Strongly Recommended:** `librsvg` (`librsvg2-common`) SVG GdkPixbuf loader (renders crisp vector icons in the UI; automatically installed by the `.deb` package) and **Polkit** (`polkitd` + authentication agent) for privileged **System Tuner** apply/rollback actions.
-- **Optional:** `xdg-desktop-portal-gtk` (native file/folder pickers in Backup & Recovery) and `gsettings-desktop-schemas` (automatic System Default Dark/Light theme tracking).
-
-Install runtime dependencies manually only when using `install.sh` or `.tar.gz` on non-Debian distros:
-
-- **Ubuntu 24.04 LTS / MutaraOS / Linux Mint 22 / Debian 13+:**
-  ```bash
-  sudo apt update
-  sudo apt install -y libgtk-4-1 librsvg2-common policykit-1 desktop-file-utils xdg-desktop-portal-gtk gsettings-desktop-schemas
-  ```
-- **Arch Linux:**
-  ```bash
-  sudo pacman -Syu --needed gtk4 librsvg polkit desktop-file-utils xdg-desktop-portal-gtk gsettings-desktop-schemas
-  ```
-- **Fedora Workstation (38+):**
-  ```bash
-  sudo dnf install -y gtk4 librsvg2 polkit desktop-file-utils xdg-desktop-portal-gtk gsettings-desktop-schemas
-  ```
+- **Required:** `glibc >= 2.34`, `libgtk-4-1 >= 4.6`, `GLib/GIO >= 2.72`, `Cairo`, `librsvg2-common`.
+- **MutaraOS System Actions:** `policykit-1` (`pkexec` + Polkit authentication agent) for `org.mutara.SystemTuner.policy` and `org.mutara.SysAdmin.policy`.
+- **Recommended:** `xdg-desktop-portal-gtk` and `gsettings-desktop-schemas`.
 
 ---
 
-## 4. Launch the Application
+## 4. Launch & Uninstall
 
-- **From Desktop Menu / Search:** Press **Super** (Activities / Application Menu), search **`Mutara`** or **`Control Center`**, and click **Mutara Control Center**.
-- **From Terminal (as normal user):**
-  ```bash
-  mutara-control-center
-  ```
+Launch as your normal desktop user:
 
----
+```bash
+mutara-control-center
+```
 
-## 5. Safe Uninstallation
+Uninstall cleanly (preserving `~/.config/mutara-control-center/settings.conf` and personal `mutara-backup-*` archives):
 
-Uninstalling removes only application binaries, icons, Polkit policy, and the `.desktop` launcher. **Your personal backup snapshots (`mutara-backup-*`) and user configuration (`~/.config/mutara-control-center/settings.conf`) are preserved by default.**
-
-- **If installed via `.deb` (`apt`):**
-  ```bash
-  sudo apt remove -y mutara-control-center
-  ```
-- **If installed system-wide (`/usr`) via `install.sh` / `.tar.gz`:**
-  ```bash
-  cd mutara-control-center-0.2.3-linux-amd64
-  sudo ./uninstall.sh
-  ```
-- **If installed per-user (`~/.local`) via `install.sh --user` / `.tar.gz`:**
-  ```bash
-  cd mutara-control-center-0.2.3-linux-amd64
-  ./uninstall.sh --user
-  ```
+```bash
+sudo apt remove -y mutara-control-center
+# or from extracted tarball:
+cd mutara-control-center-0.3.0-linux-amd64
+sudo ./uninstall.sh
+```

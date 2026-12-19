@@ -4,9 +4,7 @@
 // Polkit-governed privileged helper for MutaraOS OS modes, Bluetooth/Waydroid power,
 // on-demand APT updates, and static-whitelist toolchain/security packs.
 
-use mutara_tuner::sysadmin::{
-    execute_sysadmin_command, parse_sysadmin_args, RealCommandRunner,
-};
+use mutara_tuner::sysadmin::{execute_sysadmin_command, parse_sysadmin_args, RealCommandRunner};
 use std::process::ExitCode;
 
 fn main() -> ExitCode {

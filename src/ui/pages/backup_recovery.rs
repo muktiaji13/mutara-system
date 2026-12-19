@@ -2824,7 +2824,8 @@ fn run_gtk46_file_chooser<F>(
     dialog.set_modal(true);
     dialog.set_select_multiple(select_multiple);
 
-    let holder: Rc<RefCell<Option<gtk4::FileChooserNative>>> = Rc::new(RefCell::new(Some(dialog.clone())));
+    let holder: Rc<RefCell<Option<gtk4::FileChooserNative>>> =
+        Rc::new(RefCell::new(Some(dialog.clone())));
     let holder_cancel = holder.clone();
     let cancel_handler = cancellable.connect_cancelled_local(move |_| {
         if let Some(d) = holder_cancel.borrow_mut().take() {
