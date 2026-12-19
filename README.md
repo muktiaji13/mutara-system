@@ -1,215 +1,153 @@
-# Mutara Control Center (`org.mutara.ControlCenter`)
+# Mutara System — Control Center, System Tuner & SysAdmin Suite (`org.mutara.ControlCenter`)
 
-**Mutara Control Center** (`org.mutara.ControlCenter` `v0.2.3`, including **Mutara System Tuner** `mutara-tuner`) is a native GTK4 system management app for **MutaraOS**, **Ubuntu/Debian**, **Arch Linux**, and other mainstream Linux desktops developed by **Mukti**.
+**Mutara System** (`v0.3.0`) adalah suite manajemen sistem native **GTK 4 + Rust** yang dirancang **khusus untuk MutaraOS** oleh **Mukti**. Repositori ini berisi tiga komponen inti sistem MutaraOS dalam satu workspace Cargo:
 
-Built for entry-level laptops and standard desktops (such as Intel Celeron N4020 dual-core systems with 4-8 GB RAM and integrated graphics), it packs system monitoring and maintenance into one Rust + `gtk4-rs` binary with **no permanent background daemons**, **no automatic startup hooks**, and **no polling on inactive pages**.
+1. **`mutara-control-center`** (`org.mutara.ControlCenter`) — Aplikasi GUI pusat kontrol desktop MutaraOS (10 modul inti + Settings).
+2. **`mutara-tuner` & `mutara-tuner-helper`** (`crates/mutara-tuner`) — Engine CLI & Polkit helper untuk inspeksi bottleneck hardware (`/proc`, `/sys`, PSI, ZRAM) dan tuning kernel/memori transaksional dengan rollback aman.
+3. **`mutara-sysadmin-helper`** (`crates/mutara-tuner`) — Helper Polkit *static-whitelist* (`org.mutara.SysAdmin.policy`) untuk pergantian **OS Environment Mode**, **On-Demand Bluetooth**, **APT System Updater**, **Modular Developer Toolchains**, **Kali-Sec Packs**, dan runtime aplikasi **Android (`.apk`)**.
+
+Dirancang khusus untuk laptop hemat daya maupun desktop standar (seperti Intel Celeron N4020 dual-core 4-8 GB RAM dengan grafis terintegrasi), seluruh suite ini berjalan **tanpa daemon latar belakang permanen (`0 MB` idle overhead saat ditutup)** dan **tanpa polling pada halaman yang tidak aktif**.
 
 ---
 
-# ️ REQUIREMENTS (WAJIB ADA SEBELUM PASANG!)
+## Khusus MutaraOS & Arsitektur CSS Design System
 
 > [!IMPORTANT]
-> **PASTIKAN PAKET & RUNTIME WAJIB DI BAWAH INI SUDAH TERPASANG DI LINUX KAMU:**
-
-| No | Komponen / Aplikasi | Status | Keterangan & Fungsi |
-| :-: | :--- | :---: | :--- |
-| **1** | **GTK 4 Runtime (`libgtk-4-1 >= 4.10` & `librsvg2-common`)** | **WAJIB** | Library grafis utama (`x86_64`, `glibc >= 2.34`, jalan di X11 maupun Wayland) beserta SVG icon loader. |
-| **2** | **PolicyKit (`polkit` / `policykit-1` + Auth Agent)** | **WAJIB** *(untuk Apply System Tuner)* | Dipakai hanya saat kamu klik tombol **Apply / Rollback** profil **Mutara System Tuner** (`org.mutara.SystemTuner.policy`). Semua tab lain jalan normal sebagai user biasa tanpa `sudo`. |
-| **3** | **`xdg-desktop-portal-gtk` & `gsettings-desktop-schemas`** | **Disarankan** | Untuk dialog pilih file/folder native di **Backup & Recovery** dan sinkronisasi tema *Dark / Light* sistem. |
-| **4** | **`desktop-file-utils` & `gtk-update-icon-cache`** | **Opsional** | Memperbarui daftar aplikasi desktop dan icon cache `hicolor` setelah install. |
-
-### Command Install Paket Wajib per Distro:
-
-- **Ubuntu 24.04 / MutaraOS / Debian 13+ / Linux Mint 22** *(terpasang langsung saat install `.deb`)*:
-  ```bash
-  sudo apt update
-  sudo apt install -y libgtk-4-1 librsvg2-common policykit-1 desktop-file-utils xdg-desktop-portal-gtk gsettings-desktop-schemas
-  ```
-- **Arch Linux**:
-  ```bash
-  sudo pacman -Syu --needed gtk4 librsvg polkit desktop-file-utils xdg-desktop-portal-gtk gsettings-desktop-schemas
-  ```
-- **Fedora Workstation (38+)**:
-  ```bash
-  sudo dnf install -y gtk4 librsvg2 polkit desktop-file-utils xdg-desktop-portal-gtk gsettings-desktop-schemas
-  ```
+> **SUITE INI DIRANCANG KHUSUS UNTUK EKOSISTEM MUTARA OS (`MutaraOS 0.3.0 LTS Slate` berbasis Ubuntu 22.04 Jammy HWE).**
+>
+> - **Arsitektur Tampilan & CSS (`tokens.css` + Embedded Fallback):** Secara default, `mutara-control-center` memuat token warna terpusat MutaraOS langsung dari `/usr/share/mutara/design-system/tokens.css` (atau path override `$MUTARA_TOKENS_CSS`). Sebagai pengaman, binary Rust juga menyertakan *compile-time fallback* (`FALLBACK_MUTARA_TOKENS_CSS` di `src/ui/mod.rs`), stylesheet `resources/style.css`, serta 17 ikon vektor SVG yang ter-embed langsung di binary — sehingga tampilan **Mutara Slate Dark** tidak akan rusak meskipun file CSS eksternal belum terpasang.
+> - **Ketergantungan Fitur Sistem MutaraOS:** Walaupun tab pemantauan user-space (`Dashboard`, `Device Health`, `Task Manager`, `Storage Analyzer`, `Network Monitor`, `Startup Manager`, `System Care`, `Backup & Recovery`) membaca `/proc` dan `/sys` standar Linux, fitur kontrol OS di **Software & Updates** (**OS Modes** `Daily` / `Developer` / `Security` / `RAM Saver`, **Never-Auto-On Bluetooth**, **1-Click Toolchains**, **Kali-Sec Packs**, dan **Waydroid + Cage X11 Bridge**) terintegrasi langsung dengan Polkit policy dan script sistem bawaan **MutaraOS** (`/usr/local/bin/mutara-profile`, `mutara-bluetooth`, `mutara-android`).
 
 ---
 
-#  TUTORIAL PASANG & CARA PAKAI
+## Persyaratan Sistem (MutaraOS)
 
-Download file rilis dari halaman **[GitHub Releases](https://github.com/muktiaji13/mutara-control-center/releases/latest)**:
-- **`mutara-control-center_0.2.3_amd64.deb`** -> Ubuntu 24.04 / MutaraOS / Debian 13+ / Linux Mint 22
-- **`install.sh`** atau **`mutara-control-center-linux-amd64.tar.gz`** -> Arch Linux / Fedora / semua distro `x86_64`
+| No | Komponen / Paket | Status | Keterangan & Fungsi |
+| :-: | :--- | :---: | :--- |
+| **1** | **GTK 4 Runtime (`libgtk-4-1 >= 4.6` & `librsvg2-common`)** | **WAJIB** | Library grafis utama (`x86_64`, `glibc >= 2.35`, X11/Wayland) beserta SVG loader. |
+| **2** | **PolicyKit (`policykit-1` / `pkexec` + Polkit Auth Agent)** | **WAJIB** | Autentikasi terukur untuk `org.mutara.SystemTuner.policy` dan `org.mutara.SysAdmin.policy`. Aplikasi utama tetap dijalankan sebagai user biasa (bukan `root`). |
+| **3** | **Mutara Design System (`/usr/share/mutara/design-system/tokens.css`)** | **Bawaan MutaraOS** | Token warna terpusat MutaraOS Slate (otomatis fallback ke palet Slate internal bila file tidak ada). |
+| **4** | **`xdg-desktop-portal-gtk` & `gsettings-desktop-schemas`** | **Disarankan** | Dialog pilih file native dan sinkronisasi tema gelap (`prefer-dark`) sistem. |
 
-### 1. Cara Install
-
-- **Cara A: Pakai File `.deb` (Ubuntu / MutaraOS / Debian / Mint, Direkomendasikan)**
-  ```bash
-  sudo apt update
-  sudo apt install -y ./mutara-control-center_0.2.3_amd64.deb
-  ```
-
-- **Cara B: Pakai Script `install.sh` (Arch Linux / Ubuntu / Semua Distro)**
-  ```bash
-  curl -fsSLO https://github.com/muktiaji13/mutara-control-center/releases/latest/download/install.sh
-  chmod +x install.sh
-  sudo ./install.sh
-  ```
-
-- **Cara C: Pakai Bundle `.tar.gz` Portable (System-wide `/usr` atau Tanpa Root `~/.local`)**
-  ```bash
-  tar -xzf mutara-control-center-linux-amd64.tar.gz
-  cd mutara-control-center-0.2.3-linux-amd64
-  sudo ./install.sh          # Pasang ke /usr (termasuk Polkit helper System Tuner)
-  # atau tanpa sudo:
-  ./install.sh --user        # Pasang ke ~/.local
-  ```
-
-### 2. Cara Jalankan
-
-> [!WARNING]
-> **JANGAN jalankan `mutara-control-center` pakai `sudo`!** Aplikasi wajib dijalankan sebagai user desktop biasa.
+### Instalasi Dependensi Build di MutaraOS:
 
 ```bash
-# Buka GUI Mutara Control Center (atau cari "Mutara Control Center" di menu aplikasi):
-mutara-control-center
+sudo apt update
+sudo apt install -y build-essential pkg-config libgtk-4-dev librsvg2-common policykit-1 cargo rustc
+```
 
-# Atau cek diagnostik hardware & bottleneck lewat CLI System Tuner:
+*(Untuk menjalankan pengujian UI otomatis headless, pasang juga `xvfb` dan `dbus-x11`.)*
+
+---
+
+## Cara Build, Pasang & Jalankan
+
+> [!WARNING]
+> **JANGAN jalankan `mutara-control-center` menggunakan `sudo`!** Jalankan aplikasi sebagai user desktop biasa; operasi sistem yang butuh hak akses root akan meminta autentikasi lewat Polkit (`pkexec`) secara otomatis.
+
+### 1. Build & Install Langsung dari Source
+
+```bash
+git clone git@github.com:muktiaji13/mutara-system.git
+cd mutara-system
+
+# Build seluruh workspace (GUI Control Center + CLI Tuner + 2 Polkit Helpers)
+nice -n 10 env CARGO_BUILD_JOBS=2 cargo build --release --workspace --locked
+
+# Install ke sistem (/usr/bin, /usr/libexec, ikon hicolor, launcher .desktop, & Polkit policy)
+sudo ./scripts/install.sh
+sudo install -Dm755 target/release/mutara-sysadmin-helper /usr/libexec/mutara-sysadmin-helper
+sudo install -Dm644 packaging/polkit/org.mutara.SysAdmin.policy /usr/share/polkit-1/actions/org.mutara.SysAdmin.policy
+```
+
+Atau bangun paket `.deb` native untuk MutaraOS:
+
+```bash
+./scripts/build-deb.sh
+sudo apt install -y ./target/debian/mutara-control-center_0.3.0_amd64.deb
+```
+
+### 2. Menjalankan Aplikasi & CLI
+
+```bash
+# Buka GUI Mutara Control Center (atau langsung buka modul Software & Updates):
+mutara-control-center
+mutara-control-center --page software-updates
+
+# Cek inspeksi hardware & analisis bottleneck lewat CLI System Tuner:
 mutara-tuner inspect
 mutara-tuner analyze
 ```
 
+Untuk menghapus instalasi sistem tanpa menghapus konfigurasi user (`~/.config/mutara-control-center/settings.conf`) maupun arsip backup pribadi (`mutara-backup-*`):
+
+```bash
+sudo ./scripts/uninstall.sh
+```
+
 ---
 
-## Project Identity
+## Modul yang Tersedia (`v0.3.0`)
 
-| Field | Value |
-|---|---|
-| **Product Name** | Mutara Control Center |
-| **Package / Binary Name** | `mutara-control-center` |
-| **Application ID** | `org.mutara.ControlCenter` |
-| **Developer / Organization** | Mukutist |
-| **Domain** | `github.com/muktiaji13` |
-| **License** | GNU General Public License v3.0 or later (`GPL-3.0-or-later`) |
+- **Dashboard:** Pemantauan CPU terkalibrasi baseline, sensor suhu opsional, pemakaian RAM, kapasitas `Root Filesystem (/`) via `statvfs`, throughput jaringan RX/TX pada default route, beban `/proc/loadavg`, dan ringkasan sistem.
+- **Device Health:** Deteksi prosesor `/proc/cpuinfo`, jumlah core logis, status suhu & beban CPU, pemakaian RAM + Swap/ZRAM, kapasitas penyimpanan, informasi OS/kernel, serta ambang kesehatan terkonfigurasi.
+- **Task Manager:** Koleksi proses `/proc` di thread terpisah, kalkulasi CPU % berbasis `(pid, starttime)`, badge pemakaian RAM bertingkat, tabel virtual `ListView` hemat memori, pencarian/penyortiran instan, inspektor detail proses, dan penghentian proses `SIGTERM` dengan konfirmasi.
+- **Storage Analyzer:** Enumerasi volume terpasang, pemindai filesystem `O_NOFOLLOW` di background yang bisa dibatalkan, penjelajah pohon direktori terukur, dan daftar file terbesar (*Top-K*).
+- **Network Monitor:** Klasifikasi antarmuka fisik/virtual, evaluasi kesehatan koneksi, grafik riwayat RX/TX berbasis Cairo, inspeksi routing & DNS, serta interval pemantauan yang bisa dijeda (`1s` / `2s` / `5s`).
+- **Startup Manager:** Audit dan override non-destruktif XDG autostart (`.desktop`), inspeksi unit & timer `systemd --user`, serta audit `crontab` dan profil shell dengan penyensoran kredensial otomatis.
+- **System Care:** Pemindaian diagnostik *read-only* dan pembersihan aman berbasis *opt-in* untuk Trash (`files` + `info`), thumbnail cache, file lama di `/tmp`, cache browser/aplikasi, serta cache developer dengan proteksi proses aktif & open file descriptor.
+- **Backup & Recovery:** Backup selektif multi-sumber (file, folder, atau campuran) dengan deteksi duplikat/overlap, layout arsip `payload/` bebas tabrakan nama, streaming `64 KiB`, manifest bersegel SHA-256 (`manifest.v1.mutara`), verifikasi integritas mandiri, dan pemulihan non-destruktif (`SkipExisting`, `RestoreOnlyMissing`, `RestoreIntoNewDirectory`).
+- **System Tuner:** Integrasi GUI penuh untuk `mutara-tuner` — profil tuning tervalidasi hardware (`Balanced`, `Low Memory`, `Power Saving`, `Performance`), transaksi backup/verifikasi/rollback atomik lewat `mutara-tuner-helper`, dan benchmark sebelum/sesudah tanpa daemon background.
+- **Software & Updates (Khusus MutaraOS `v0.3.0+`):**
+  - **OS Environment Modes:** Pergantian instan antara `Daily`, `Developer`, `Security`, dan `RAM Saver` (mematikan compositing XFWM4, menghentikan container/service non-esensial, memblokir radio Bluetooth, dan membersihkan pagecache bersih).
+  - **Never-Auto-On Bluetooth:** Kontrol on-demand `bluetooth.service` + `rfkill` yang tidak pernah menyala otomatis saat boot.
+  - **System Updates (APT):** Pemindaian cache APT tanpa timer background dan pembaruan paket sistem *on-demand* dengan streaming log real-time.
+  - **Developer Toolchains:** Instalasi modular terpisah untuk `Rust (rustup)`, `Node.js 20 LTS`, `Python 3 Dev/venv/pipx`, `Flutter & CMake Desktop Deps`, dan `Google Antigravity CLI (agy)`.
+  - **Kali-Sec Packs:** Paket security assessment modular dari repositori Ubuntu Jammy (`Network & Recon Core`, `Web & Endpoint Fuzzing`, `Packet & Credential Audit`) yang terisolasi penuh dari toolchain developer.
+  - **Android (`.apk`) Subsystem:** Instalasi on-demand **Waydroid + Cage X11 Kiosk Bridge**, kontrol Start/Stop container (`0 MB` RAM saat berhenti), serta installer file `.apk` langsung.
+- **Settings:** Pengaturan interval refresh per halaman (`Dashboard`, `Device Health`, `Task Manager`, `Network Monitor`), pemilihan mode tema (`System Default`, `Dark (Mutara Slate)`, `Light`), dan penyimpanan atomik `O_NOFOLLOW` di `~/.config/mutara-control-center/settings.conf`.
 
-### Project Contact Metadata
+---
 
-*(Designated project contact metadata configured by the project owner)*
+## Verifikasi Pengembangan
 
-- **Developer:** `theyogapratama87@gmail.com`
-- **Support:** `theyogapratama87@gmail.com`
-- **Security:** `theyogapratama87@gmail.com`
-
-## Current Implementation Status (Stages 0-9: Feature Complete)
-
-- **Stage 0 (Complete):** Cargo crate (`edition = "2021"`, `rust-version = "1.75"`), centralized `src/config.rs`, Stitch GTK4 CSS theme (`resources/style.css`), 17 embedded vector icons (`resources/icons/`), shared UI components, 220px sidebar, 8 core module routes, and separate `Settings` route.
-- **Stage 1 (Complete):** Live **Dashboard** with baseline-calibrated CPU usage, optional thermal sensor reading, RAM usage, `Root Filesystem (/)` `statvfs` capacity, default-route RX/TX throughput, `/proc/loadavg` task count, and Ubuntu/Linux advisories.
-- **Stage 2 (Complete):** Live **Device Health** with `/proc/cpuinfo` processor detection, logical core count, CPU load & thermal status, RAM + Swap usage, `Root Filesystem (/)` capacity, System Information, and configurable `HealthThresholds`.
-- **Stage 3 & 3.1 (Complete):** Live **Task Manager** with off-thread `/proc` process collection, `(pid, starttime)`-calibrated CPU %, tiered RAM visual badges, virtualized `ListView`, instant sorting/filtering, process details inspector, and safe `SIGTERM` termination with confirmation.
-- **Stage 4 (Complete):** **Storage Analyzer** with mounted volume enumeration, cancellable background `O_NOFOLLOW` filesystem scanner, bounded directory arena, directory tree explorer, and top-K large file inspector.
-- **Stage 5 (Complete):** **Network Monitor** with physical/virtual interface classification, connection health assessment, RX/TX rolling history chart, routes & DNS inspection, and user-pausable live monitoring (`1s` / `2s` / `5s`).
-- **Stage 6 (Complete):** **Startup Manager** with XDG autostart `.desktop` inspection & non-destructive enable/disable/restore overrides, user `systemd` unit & timer inspection, `crontab` & shell profile startup auditing, and secret-redacted command previews.
-- **Stage 7 (Complete):** **System Care** with read-only diagnostic scanning and opt-in, symlink-safe user-space cleanup across Trash (`files` + `info` pairing), user thumbnails, aged `/tmp` items, browser/app caches, and developer caches with open-FD & running-process guards.
-- **Stage 8 & 8.1 (Complete):** **Backup & Recovery (Selective File, Folder & Mixed Multi-Source)** with incremental **Add Files…** (`FileDialog::open_multiple`) and **Add Folders…** (`FileDialog::select_multiple_folders`), duplicate prevention, reachability-verified parent/child overlap deduplication, explicit invalid-selection retention, case-folded collision-safe `payload/` layout (`<name>` or `source-NN-<slug>/<name>`), `64 KiB` streaming into `.mutara-staging-*`, self-sealed `Mutara-BACKUP-MANIFEST-V1` (`manifest.v1.mutara`), standalone SHA-256 payload verification, and non-destructive two-phase restore (`SkipExisting`, `RestoreOnlyMissing`, `RestoreIntoNewDirectory`) with 100% backward compatibility with Stage 8 snapshots.
-- **Stage 9 (Complete):** **Settings & Application Configuration** with live page-scoped refresh interval controls (`Dashboard` `2-30s`, `Device Health` `2-30s`, `Task Manager` `2-30s`, `Network Monitor` `1s/2s/5s`), live theme switching (`System Default`, `Dark`, `Light` across GTK4 stylesheets, SVG icons, and Cairo charts), application metadata & config path display, corruption-tolerant config loading, and `O_NOFOLLOW` atomic XDG persistence (`~/.config/mutara-control-center/settings.conf`).
-- **Mutara System Tuner (Complete):** Separate Rust crate (`crates/mutara-tuner`), standalone CLI (`mutara-tuner`), narrowly-scoped Polkit helper (`mutara-tuner-helper`), and integrated GTK4 **System Tuner** module providing unprivileged `/proc` & `/sys` hardware/PSI/ZRAM inspection, multi-sample bottleneck & deterministic rule diagnostics, hardware-checked profiles (`Balanced`, `Low Memory`, `Power Saving`, `Performance`), atomic backup/verification/conflict-aware rollback transactions, and raw before/after benchmarking (`0` background daemons, `0` idle timers). See [docs/SYSTEM_TUNER.md](docs/SYSTEM_TUNER.md) and [docs/SYSTEM_TUNER_DEV.md](docs/SYSTEM_TUNER_DEV.md).
-
-## Prerequisites (Ubuntu 24.04 LTS / MutaraOS)
-
-```bash
-sudo apt update
-sudo apt install -y build-essential pkg-config libgtk-4-dev cargo rustc
-```
-
-*(For headless automated UI testing in CI environments, also install `xvfb` and `dbus-x11`.)*
-
-## Native Linux Installation & Launch
-
-Install **Mutara Control Center** as a native Linux desktop application (binary, `16×16` to `512×512` PNG + scalable SVG `hicolor` icons, and `org.mutara.ControlCenter.desktop` launcher):
-
-```bash
-# Build path-remapped optimized release binary (or let scripts/install.sh --build run it)
-./scripts/install.sh --user --build    # Per-user install into ~/.local (no sudo required)
-
-# Or build as your normal user and install system-wide into /usr (recommended)
-RUSTFLAGS="--remap-path-prefix=$HOME=~ --remap-path-prefix=$(pwd)=." cargo build --release --locked
-sudo ./scripts/install.sh
-
-# Or build & install a native Ubuntu/Debian .deb package
-./scripts/build-deb.sh
-sudo apt install -y ./target/debian/mutara-control-center_0.2.3_amd64.deb
-```
-
-Once installed, launch **Mutara Control Center** directly from GNOME Application Search / Ubuntu's Application Menu, or run `mutara-control-center` as a standard desktop user (do **not** launch as `root`).
-
-To uninstall cleanly while preserving user configuration (`~/.config/mutara-control-center/settings.conf`) and personal backup snapshots (`mutara-backup-*`):
-
-```bash
-sudo ./scripts/uninstall.sh          # or: ./scripts/uninstall.sh --user
-```
-
-## Development Verification
-
-Run all verification checks from the `mutara-control-center/` directory:
+Jalankan seluruh pemeriksaan kualitas dari root repositori:
 
 ```bash
 cargo fmt --check
-cargo check
-cargo test
-xvfb-run -a cargo test
-cargo clippy --all-targets -- -D warnings
-cargo build --release --locked
+cargo check --workspace
+cargo test --workspace
+xvfb-run -a cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
 ```
 
-## Selective Backup & Restore Workflow (Stage 8.1)
-
-1. **Select Sources:** Open **Backup & Recovery** and click **Add Files…** and/or **Add Folders…** to add one or more files, directories, or a mixed set incrementally. Use **Remove Selected** (via row checkboxes or row highlight) or **Clear All** to adjust the list.
-2. **Validation & Deduplication:** Invalid items (symlinks, special files, missing paths, forbidden system roots, or destination overlaps) remain visible with an **Invalid** badge and block backup until removed. Nested files/subfolders already covered by a selected parent folder show an **Overlap** badge and are backed up once.
-3. **Collision-Safe Archive Layout:** Unique source names are stored directly under `payload/<name>`. When two or more selected items share the same name (case-insensitively, e.g., `~/work/Report.pdf` and `~/personal/report.pdf`), each colliding item is placed inside `payload/source-NN-<parent>/<name>` so files and folders never overwrite or merge accidentally.
-4. **Verify & Restore:** Select any `mutara-backup-*` snapshot (created in Stage 8 or Stage 8.1), click **Verify Integrity** to re-hash every payload file against `manifest.v1.mutara`, or choose a **Restore To** folder and click **Restore Snapshot…** to preview conflicts and restore using **Skip Existing**, **Restore Only Missing**, or **Restore Into New Directory**.
-
-## Settings & Application Configuration (Stage 9)
-
-- **Configuration Path:** `$XDG_CONFIG_HOME/mutara-control-center/settings.conf` (defaults to `~/.config/mutara-control-center/settings.conf`, overridable for isolated testing via `MUTARA_CONFIG_DIR`).
-- **Live Refresh Intervals:** Configure polling intervals for the 4 periodic monitoring pages (`Dashboard`: `2-30s`, default `4s`; `Device Health`: `2-30s`, default `4s`; `Task Manager`: `2-30s`, default `5s`; `Network Monitor`: `1s`, `2s`, or `5s`, default `2s`). Event-driven modules (`Storage Analyzer`, `Startup Manager`, `System Care`, `Backup & Recovery`) and `Settings` maintain strictly `0` background timers.
-- **Theme Modes:** Switch live between **System Default** (tracks GNOME `org.gnome.desktop.interface` `color-scheme` / `gtk-theme`), **Dark (Mutara Slate)** (default), and **Light** without restarting.
-- **Safe Recovery & Atomic Persistence:** Startup never creates or overwrites files implicitly. Malformed or out-of-range configurations fall back safely with a non-blocking notice on `Settings`, and **Save & Apply** writes atomically (`O_NOFOLLOW` + `.tmp` + `fdatasync` + `renameat` + directory `fsync`), preserving a prior malformed file as `settings.conf.bak`.
-
-## Resource Measurement Instructions
+### Pengukuran Pemakaian Memori (RSS / PSS)
 
 ```bash
-# 1. Launch release binary in background on a desktop session
-#    (Optional: MUTARA_INITIAL_PAGE=dashboard | device-health | task-manager | storage-analyzer | network-monitor | startup-manager | system-care | backup-recovery | settings)
 ./target/release/mutara-control-center &
 APP_PID=$!
 
-# 2. Inspect RSS, private heap (RssAnon), and thread count
 grep -E '^(VmRSS|RssAnon|RssFile|Threads):' "/proc/$APP_PID/status"
 grep -E '^(Pss|Private_Dirty):' "/proc/$APP_PID/smaps_rollup"
 ```
 
-## Cross-Device Installation & Distribution Guide
+---
 
-See **[docs/INSTALL.md](docs/INSTALL.md)** for complete instructions on:
-- Building and installing a native `.deb` package on Ubuntu 24.04 LTS, MutaraOS, Linux Mint 22, and Debian 13+
-- Copying and installing the standalone `target/release/mutara-control-center` binary (with `.desktop` launcher and icon) without recompiling
-- Building from source on clean Linux machines (`rustc >= 1.85` via `rustup`, `libgtk-4-dev`, `librsvg2-common`)
-- Runtime dependency matrix, `.deb` vs raw binary vs AppImage vs Flatpak comparison, safe uninstall steps, and XDG configuration/backup paths
+## Identitas Proyek & Dokumentasi Lanjutan
 
-## Architecture, Specs, Plans & Engineering Reports
+| Field | Value |
+|---|---|
+| **Nama Suite** | Mutara System (`Mutara Control Center` + `Mutara System Tuner` + `Mutara SysAdmin Helper`) |
+| **Nama Binary** | `mutara-control-center`, `mutara-tuner`, `mutara-tuner-helper`, `mutara-sysadmin-helper` |
+| **Application ID** | `org.mutara.ControlCenter` |
+| **Target OS** | **MutaraOS 0.3.0+ LTS (Slate)** |
+| **Developer** | Mukti (`https://github.com/muktiaji13`) |
+| **Lisensi** | GNU General Public License v3.0 or later (`GPL-3.0-or-later`) |
 
-- **Native Linux Installation & Distribution Guide:** [docs/INSTALL.md](docs/INSTALL.md)
-- **Native Linux Installation & Branding Report:** [docs/superpowers/reports/2026-12-04-mutara-control-center-linux-installation-report.md](docs/superpowers/reports/2026-12-04-mutara-control-center-linux-installation-report.md)
-- **Final Stage 0-9 Audit & Readiness Report:** [docs/superpowers/reports/2026-12-04-mutara-control-center-final-audit-report.md](docs/superpowers/reports/2026-12-04-mutara-control-center-final-audit-report.md)
-- **Stage 8 Design Specification:** [docs/superpowers/specs/2026-12-04-mutara-control-center-stage8-backup-recovery-design.md](docs/superpowers/specs/2026-12-04-mutara-control-center-stage8-backup-recovery-design.md)
-- **Stage 8 Engineering Report:** [docs/superpowers/reports/2026-12-04-mutara-control-center-stage8-backup-recovery-report.md](docs/superpowers/reports/2026-12-04-mutara-control-center-stage8-backup-recovery-report.md)
-- **Stage 8.1 Selective Backup Design Specification:** [docs/superpowers/specs/2026-12-04-mutara-control-center-stage8-1-selective-backup-design.md](docs/superpowers/specs/2026-12-04-mutara-control-center-stage8-1-selective-backup-design.md)
-- **Stage 8.1 Implementation Plan:** [docs/superpowers/plans/2026-12-04-mutara-control-center-stage8-1-selective-backup.md](docs/superpowers/plans/2026-12-04-mutara-control-center-stage8-1-selective-backup.md)
-- **Stage 8.1 Selective Backup Engineering Report:** [docs/superpowers/reports/2026-12-04-mutara-control-center-stage8-1-selective-backup-report.md](docs/superpowers/reports/2026-12-04-mutara-control-center-stage8-1-selective-backup-report.md)
-- **Stage 9 Settings Design Specification:** [docs/superpowers/specs/2026-12-04-mutara-control-center-stage9-settings-design.md](docs/superpowers/specs/2026-12-04-mutara-control-center-stage9-settings-design.md)
-- **Stage 9 Implementation Plan:** [docs/superpowers/plans/2026-12-04-mutara-control-center-stage9-settings.md](docs/superpowers/plans/2026-12-04-mutara-control-center-stage9-settings.md)
-- **Stage 9 Settings Engineering Report:** [docs/superpowers/reports/2026-12-04-mutara-control-center-stage9-settings-report.md](docs/superpowers/reports/2026-12-04-mutara-control-center-stage9-settings-report.md)
+Dokumentasi teknis tambahan di dalam repositori:
+- Panduan Instalasi & Distribusi Paket: [docs/INSTALL.md](docs/INSTALL.md)
+- Arsitektur & Profil Mutara System Tuner: [docs/SYSTEM_TUNER.md](docs/SYSTEM_TUNER.md)
+- Panduan Developer & Keamanan Helper System Tuner: [docs/SYSTEM_TUNER_DEV.md](docs/SYSTEM_TUNER_DEV.md)
 
 ## License
 
