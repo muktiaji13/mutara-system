@@ -118,6 +118,7 @@ fn rejects_unknown_subcommands_arbitrary_packages_and_user_home_packs() {
         "sec-web",
         "sec-audit",
         "android-waydroid",
+        "windows-wine",
     ] {
         let cmd = parse_sysadmin_args(["install-pack", slug]).unwrap();
         assert!(matches!(cmd, SysAdminCommand::InstallPack(_)));
@@ -138,16 +139,22 @@ fn strictly_separates_developer_toolchains_kali_sec_packs_and_android_subsystem(
         .into_iter()
         .filter(|p| p.category() == PackCategory::AndroidSubsystem)
         .collect();
+    let windows: Vec<PackId> = PackId::ALL
+        .into_iter()
+        .filter(|p| p.category() == PackCategory::WindowsSubsystem)
+        .collect();
 
     assert_eq!(dev.len(), 5);
     assert_eq!(sec.len(), 3);
     assert_eq!(android, vec![PackId::AndroidWaydroid]);
+    assert_eq!(windows, vec![PackId::WindowsWine]);
 
     assert!(!PackId::DevRust.requires_root_helper());
     assert!(!PackId::DevAgy.requires_root_helper());
     assert!(PackId::DevNode.requires_root_helper());
     assert!(PackId::SecRecon.requires_root_helper());
     assert!(PackId::AndroidWaydroid.requires_root_helper());
+    assert!(PackId::WindowsWine.requires_root_helper());
 
     let dev_pkgs: HashSet<&str> = dev
         .iter()
@@ -313,4 +320,74 @@ fn dev_node_stages_gpg_outside_world_writable_tmp_unlinks_temp_and_passes_dpkg_c
             "apt-get install missing noninteractive conffile flags: {argv:?}"
         );
     }
+}
+
+#[test]
+fn windows_wine_pack_enables_i386_and_configures_winehq_jammy_without_add_apt_repository() {
+    assert_eq!(PackId::from_slug("windows-wine"), Some(PackId::WindowsWine));
+    assert_eq!(
+        PackId::WindowsWine.category(),
+        PackCategory::WindowsSubsystem
+    );
+    assert_eq!(
+        parse_sysadmin_args(["install-pack", "windows-wine"]),
+        Ok(SysAdminCommand::InstallPack(PackId::WindowsWine))
+    );
+
+    let mut runner = MockRunner::default();
+    execute_sysadmin_command(
+        &SysAdminCommand::InstallPack(PackId::WindowsWine),
+        &mut runner,
+    )
+    .expect("windows-wine install succeeds");
+
+    // Must never invoke add-apt-repository (breaks under ID=mutara) and never use /tmp
+    for (prog, args, _) in &runner.calls {
+        assert_ne!(
+            prog, "add-apt-repository",
+            "Must never invoke add-apt-repository under custom ID=mutara"
+        );
+        for arg in args {
+            assert!(
+                !arg.starts_with("/tmp/"),
+                "Root helper must never stage WineHQ keys in /tmp ({prog} {arg})"
+            );
+        }
+    }
+
+    let i386_idx = runner
+        .index_of_call("dpkg", &["--add-architecture", "i386"])
+        .expect("must enable i386 multiarch for 32-bit + 64-bit Windows .exe compatibility");
+    let key_idx = runner
+        .index_of_call(
+            "curl",
+            &[
+                "-4fsSL",
+                "https://dl.winehq.org/wine-builds/winehq.key",
+                "-o",
+                "/etc/apt/keyrings/winehq-archive.key",
+            ],
+        )
+        .expect("must fetch official WineHQ archive key into /etc/apt/keyrings");
+    let upd_idx = runner
+        .index_of_call("apt-get", &["update", "-o", "Acquire::ForceIPv4=true"])
+        .expect("must refresh APT after configuring WineHQ Jammy source");
+    let inst_idx = runner
+        .index_of_call(
+            "apt-get",
+            &["install", "-y", "--install-recommends", "winehq-stable"],
+        )
+        .expect("must install winehq-stable");
+
+    assert!(i386_idx < upd_idx && key_idx < upd_idx && upd_idx < inst_idx);
+
+    let sources_bytes = runner
+        .files
+        .get(Path::new("/etc/apt/sources.list.d/winehq-jammy.sources"))
+        .expect("must write explicit Jammy DEB822 winehq-jammy.sources");
+    let sources_txt = String::from_utf8_lossy(sources_bytes);
+    assert!(sources_txt.contains("URIs: https://dl.winehq.org/wine-builds/ubuntu"));
+    assert!(sources_txt.contains("Suites: jammy"));
+    assert!(sources_txt.contains("Architectures: amd64 i386"));
+    assert!(sources_txt.contains("Signed-By: /etc/apt/keyrings/winehq-archive.key"));
 }

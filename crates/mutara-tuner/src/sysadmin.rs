@@ -49,7 +49,7 @@ impl OsEnvMode {
             Self::Daily => "Balanced daily desktop (shadowless XRender compositing, Bluetooth & Android off by default).",
             Self::Developer => "Development mode (compositing active, SSH/container services ready, Bluetooth off).",
             Self::Security => "Hardened assessment mode (stops print/mDNS/Bluetooth/Android background services).",
-            Self::RamSaver => "Maximum free RAM (suspends XFWM4 compositing, stops Bluetooth/Waydroid/print daemons, trims clean cache).",
+            Self::RamSaver => "Maximum free RAM (suspends XFWM4 compositing, stops Bluetooth/Waydroid/Wine/print daemons, trims clean cache).",
         }
     }
 
@@ -69,6 +69,7 @@ pub enum PackCategory {
     DeveloperToolchain,
     KaliSecPack,
     AndroidSubsystem,
+    WindowsSubsystem,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -82,10 +83,11 @@ pub enum PackId {
     SecWeb,
     SecAudit,
     AndroidWaydroid,
+    WindowsWine,
 }
 
 impl PackId {
-    pub const ALL: [PackId; 9] = [
+    pub const ALL: [PackId; 10] = [
         PackId::DevRust,
         PackId::DevNode,
         PackId::DevPython,
@@ -95,6 +97,7 @@ impl PackId {
         PackId::SecWeb,
         PackId::SecAudit,
         PackId::AndroidWaydroid,
+        PackId::WindowsWine,
     ];
 
     pub fn slug(self) -> &'static str {
@@ -108,6 +111,7 @@ impl PackId {
             Self::SecWeb => "sec-web",
             Self::SecAudit => "sec-audit",
             Self::AndroidWaydroid => "android-waydroid",
+            Self::WindowsWine => "windows-wine",
         }
     }
 
@@ -122,6 +126,7 @@ impl PackId {
             Self::SecWeb => "Web & Endpoint Fuzzing",
             Self::SecAudit => "Packet & Credential Audit",
             Self::AndroidWaydroid => "Waydroid + Cage X11 Android Runtime",
+            Self::WindowsWine => "WineHQ Stable Windows (.exe) Runtime",
         }
     }
 
@@ -136,6 +141,7 @@ impl PackId {
             Self::SecWeb => "High-speed directory/parameter fuzzing, SQL injection audit, and web fingerprinting.",
             Self::SecAudit => "Protocol dissection (Wireshark/TShark), offline hash auditing, and auth brute-force testing.",
             Self::AndroidWaydroid => "Containerized Android (LineageOS VANILLA + kernel binder_linux) inside a lightweight Cage X11 window with direct .apk install.",
+            Self::WindowsWine => "Official WineHQ Stable 64-bit & 32-bit Windows (.exe) translation layer (WINEDEBUG=-all, 0 MB idle RAM when closed).",
         }
     }
 
@@ -146,6 +152,7 @@ impl PackId {
             }
             Self::SecRecon | Self::SecWeb | Self::SecAudit => PackCategory::KaliSecPack,
             Self::AndroidWaydroid => PackCategory::AndroidSubsystem,
+            Self::WindowsWine => PackCategory::WindowsSubsystem,
         }
     }
 
@@ -173,6 +180,7 @@ impl PackId {
             Self::SecWeb => &["gobuster", "ffuf", "sqlmap", "nikto", "whatweb"],
             Self::SecAudit => &["tshark", "wireshark", "john", "hydra"],
             Self::AndroidWaydroid => &["waydroid", "cage", "lxc", "mutara-android"],
+            Self::WindowsWine => &["wine", "wine64", "winecfg", "wineserver", "mutara-wine"],
         }
     }
 
@@ -203,6 +211,7 @@ impl PackId {
             Self::SecWeb => &["gobuster", "ffuf", "sqlmap", "nikto", "whatweb"],
             Self::SecAudit => &["tshark", "wireshark", "john", "hydra"],
             Self::AndroidWaydroid => &["waydroid", "cage", "lxc", "curl", "ca-certificates"],
+            Self::WindowsWine => &["winehq-stable"],
         }
     }
 
@@ -224,6 +233,7 @@ impl PackId {
             Self::SecWeb => &["gobuster", "ffuf", "sqlmap", "nikto", "whatweb"],
             Self::SecAudit => &["tshark", "wireshark", "john", "hydra"],
             Self::AndroidWaydroid => &["waydroid", "cage"],
+            Self::WindowsWine => &["wine", "wineserver"],
         }
     }
 
@@ -238,6 +248,7 @@ impl PackId {
             "sec-web" => Some(Self::SecWeb),
             "sec-audit" => Some(Self::SecAudit),
             "android-waydroid" => Some(Self::AndroidWaydroid),
+            "windows-wine" => Some(Self::WindowsWine),
             _ => None,
         }
     }
@@ -816,6 +827,77 @@ pub fn execute_sysadmin_command(
                     log.push_str(&init_out);
                 }
                 Ok(log)
+            }
+            PackId::WindowsWine => {
+                run_checked(runner, "dpkg", &["--add-architecture", "i386"], &base_env)?;
+                let sources_path = Path::new("/etc/apt/sources.list.d/winehq-jammy.sources");
+                let key_path = Path::new("/etc/apt/keyrings/winehq-archive.key");
+                if !runner.file_exists(sources_path) || !runner.file_exists(key_path) {
+                    run_checked(
+                        runner,
+                        "apt-get",
+                        &[
+                            "install",
+                            "-y",
+                            "--no-install-recommends",
+                            "ca-certificates",
+                            "curl",
+                            "-o",
+                            "Dpkg::Options::=--force-confdef",
+                            "-o",
+                            "Dpkg::Options::=--force-confold",
+                        ],
+                        &apt_env,
+                    )?;
+                    run_checked(
+                        runner,
+                        "install",
+                        &["-d", "-m", "0755", "/etc/apt/keyrings"],
+                        &base_env,
+                    )?;
+                    run_checked(
+                        runner,
+                        "curl",
+                        &[
+                            "-4fsSL",
+                            "https://dl.winehq.org/wine-builds/winehq.key",
+                            "-o",
+                            "/etc/apt/keyrings/winehq-archive.key",
+                        ],
+                        &base_env,
+                    )?;
+                    let _ = runner.run(
+                        "chmod",
+                        &["0644", "/etc/apt/keyrings/winehq-archive.key"],
+                        &base_env,
+                    );
+                    runner.write_file(
+                        sources_path,
+                        b"Types: deb\nURIs: https://dl.winehq.org/wine-builds/ubuntu\nSuites: jammy\nComponents: main\nArchitectures: amd64 i386\nSigned-By: /etc/apt/keyrings/winehq-archive.key\n",
+                    )?;
+                }
+                run_checked(
+                    runner,
+                    "apt-get",
+                    &["update", "-o", "Acquire::ForceIPv4=true"],
+                    &apt_env,
+                )?;
+                let out = run_checked(
+                    runner,
+                    "apt-get",
+                    &[
+                        "install",
+                        "-y",
+                        "--install-recommends",
+                        "winehq-stable",
+                        "-o",
+                        "Dpkg::Options::=--force-confdef",
+                        "-o",
+                        "Dpkg::Options::=--force-confold",
+                    ],
+                    &apt_env,
+                )?;
+                Ok(out)
             }
             PackId::DevPython
             | PackId::DevFlutter
