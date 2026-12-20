@@ -65,6 +65,7 @@ pub struct SoftwareActionCompletion {
     pub headline: String,
     pub log_output: String,
     pub open_log_drawer: bool,
+    pub delayed_fast_refresh: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -427,6 +428,21 @@ pub fn clamp_log_lines(existing: &mut VecDeque<String>, incoming: &str) -> Strin
     join_deque_lines(existing)
 }
 
+fn spawn_detached_reaped(program: &str, args: &[&str]) -> Result<(), std::io::Error> {
+    let mut child = Command::new(program)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let _ = thread::Builder::new()
+        .name("mutara-reap".to_string())
+        .spawn(move || {
+            let _ = child.wait();
+        });
+    Ok(())
+}
+
 fn execute_request_blocking(
     req: SoftwareActionRequest,
     tx: &mpsc::Sender<SoftwareWorkerEvent>,
@@ -446,6 +462,7 @@ fn execute_request_blocking(
                 headline,
                 log_output: String::new(),
                 open_log_drawer: false,
+                delayed_fast_refresh: false,
             }
         }
         SoftwareActionRequest::ApplyMode(mode) => {
@@ -485,6 +502,7 @@ fn execute_request_blocking(
                 headline,
                 log_output: out,
                 open_log_drawer: !ok && code != 126,
+                delayed_fast_refresh: false,
             }
         }
         SoftwareActionRequest::SetBluetooth(enable) => {
@@ -513,6 +531,7 @@ fn execute_request_blocking(
                 headline,
                 log_output: out,
                 open_log_drawer: code != 0 && code != 126,
+                delayed_fast_refresh: false,
             }
         }
         SoftwareActionRequest::RefreshAptAndScan => {
@@ -536,6 +555,7 @@ fn execute_request_blocking(
                 headline,
                 log_output: out,
                 open_log_drawer: code != 126,
+                delayed_fast_refresh: false,
             }
         }
         SoftwareActionRequest::UpgradeAllApt => {
@@ -554,6 +574,7 @@ fn execute_request_blocking(
                 headline,
                 log_output: out,
                 open_log_drawer: true,
+                delayed_fast_refresh: false,
             }
         }
         SoftwareActionRequest::InstallPack(pack) => {
@@ -593,14 +614,15 @@ fn execute_request_blocking(
                 headline,
                 log_output: out,
                 open_log_drawer: true,
+                delayed_fast_refresh: false,
             }
         }
         SoftwareActionRequest::AndroidControl { launch } => {
             let android_bin = resolve_bin_override("MUTARA_ANDROID_BIN", DEFAULT_ANDROID_BIN);
             let (code, out) = if launch {
                 if Path::new(&android_bin).is_file() {
-                    match Command::new(&android_bin).arg("launch").spawn() {
-                        Ok(_) => {
+                    match spawn_detached_reaped(&android_bin, &["launch"]) {
+                        Ok(()) => {
                             let msg = "Launching Waydroid Android window inside Cage X11 kiosk…"
                                 .to_string();
                             emit_log_lines(tx, &msg);
@@ -641,6 +663,7 @@ fn execute_request_blocking(
                 headline,
                 log_output: out,
                 open_log_drawer: !launch || code != 0,
+                delayed_fast_refresh: launch && code == 0,
             }
         }
         SoftwareActionRequest::InstallApk(apk_path) => {
@@ -672,6 +695,7 @@ fn execute_request_blocking(
                 headline,
                 log_output: out,
                 open_log_drawer: true,
+                delayed_fast_refresh: false,
             }
         }
         SoftwareActionRequest::RunExe(exe_path) => {
@@ -687,8 +711,8 @@ fn execute_request_blocking(
                 emit_log_lines(tx, &msg);
                 (1, msg)
             } else if Path::new(&wine_bin).is_file() {
-                match Command::new(&wine_bin).args(["run", &exe_str]).spawn() {
-                    Ok(_) => {
+                match spawn_detached_reaped(&wine_bin, &["run", &exe_str]) {
+                    Ok(()) => {
                         let msg =
                             format!("Launching '{fname}' via WineHQ Stable (WINEDEBUG=-all)…");
                         emit_log_lines(tx, &msg);
@@ -720,14 +744,15 @@ fn execute_request_blocking(
                 headline,
                 log_output: out,
                 open_log_drawer: code != 0,
+                delayed_fast_refresh: code == 0,
             }
         }
         SoftwareActionRequest::WineCfg => {
             let wine_bin =
                 resolve_bin_override("MUTARA_WINE_WRAPPER_BIN", DEFAULT_WINE_WRAPPER_BIN);
             let (code, out) = if Path::new(&wine_bin).is_file() {
-                match Command::new(&wine_bin).arg("cfg").spawn() {
-                    Ok(_) => {
+                match spawn_detached_reaped(&wine_bin, &["cfg"]) {
+                    Ok(()) => {
                         let msg = "Opening Wine Configuration (winecfg)…".to_string();
                         emit_log_lines(tx, &msg);
                         (0, msg)
@@ -758,6 +783,7 @@ fn execute_request_blocking(
                 headline,
                 log_output: out,
                 open_log_drawer: code != 0,
+                delayed_fast_refresh: code == 0,
             }
         }
         SoftwareActionRequest::WineStop => {
@@ -780,6 +806,7 @@ fn execute_request_blocking(
                 headline,
                 log_output: out,
                 open_log_drawer: code != 0,
+                delayed_fast_refresh: false,
             }
         }
     }

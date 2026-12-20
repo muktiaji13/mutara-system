@@ -697,7 +697,7 @@ fn wire_controls(inner: &Rc<SoftwareUpdatesInner>) {
         btn.connect_clicked(move |_| {
             if let Some(rc) = wk.upgrade() {
                 rc.state.borrow_mut().active_tab = t;
-                sync_ui(&rc);
+                refresh_fast_state(&rc);
             }
         });
     }
@@ -843,6 +843,7 @@ fn wire_controls(inner: &Rc<SoftwareUpdatesInner>) {
             exe_filter.add_mime_type("application/x-ms-dos-executable");
             exe_filter.add_mime_type("application/x-msdownload");
             exe_filter.add_mime_type("application/vnd.microsoft.portable-executable");
+            exe_filter.add_mime_type("application/x-msi");
             chooser.add_filter(&exe_filter);
 
             let wk_resp = Rc::downgrade(&rc);
@@ -1120,6 +1121,15 @@ fn apply_completion(inner: &Rc<SoftwareUpdatesInner>, done: SoftwareActionComple
         rebuild_apt_rows(inner);
     }
     sync_ui(inner);
+
+    if done.delayed_fast_refresh {
+        let wk = Rc::downgrade(inner);
+        glib::timeout_add_local_once(Duration::from_millis(900), move || {
+            if let Some(rc) = wk.upgrade() {
+                refresh_fast_state(&rc);
+            }
+        });
+    }
 }
 
 fn clear_box_children(container: &gtk4::Box) {

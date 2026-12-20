@@ -3785,6 +3785,41 @@ fn verify_software_updates_page_tabs_modes_bluetooth_and_900x600_fit() {
             !after_stop.wine_running,
             "WineStop must clear running Wine state to 0 MB idle"
         );
+
+        // Launching an .exe via RunExe must reap the spawned child (zero <defunct> zombies)
+        let dummy_exe = sb.join("tool.exe");
+        fs::write(&dummy_exe, b"MZ").unwrap();
+        assert!(wine_worker.dispatch(SoftwareActionRequest::RunExe(dummy_exe)));
+        while wine_worker.is_busy() {
+            std::hint::spin_loop();
+        }
+        std::thread::sleep(Duration::from_millis(120));
+        let my_pid = std::process::id().to_string();
+        let mut zombie_children = 0usize;
+        if let Ok(entries) = fs::read_dir("/proc") {
+            for ent in entries.flatten() {
+                if ent
+                    .file_name()
+                    .to_str()
+                    .is_some_and(|s| s.chars().all(|c| c.is_ascii_digit()))
+                {
+                    if let Ok(st) = fs::read_to_string(ent.path().join("status")) {
+                        let is_zombie = st.lines().any(|l| l.starts_with("State:\tZ"));
+                        let is_our_child = st
+                            .lines()
+                            .find_map(|l| l.strip_prefix("PPid:\t"))
+                            .is_some_and(|p| p.trim() == my_pid);
+                        if is_zombie && is_our_child {
+                            zombie_children += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            zombie_children, 0,
+            "RunExe must reap spawned child processes cleanly without leaving <defunct> zombies"
+        );
     }
 
     std::env::remove_var("MUTARA_WINE_WRAPPER_BIN");
