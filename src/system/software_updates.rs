@@ -19,6 +19,7 @@ use std::thread;
 const DEFAULT_PROFILE_BIN: &str = "/usr/local/bin/mutara-profile";
 const DEFAULT_BLUETOOTH_BIN: &str = "/usr/local/bin/mutara-bluetooth";
 const DEFAULT_ANDROID_BIN: &str = "/usr/local/bin/mutara-android";
+const DEFAULT_WINE_WRAPPER_BIN: &str = "/usr/local/bin/mutara-wine";
 const DEFAULT_SYSADMIN_HELPER_BIN: &str = "/usr/libexec/mutara-sysadmin-helper";
 const DEFAULT_WAYDROID_CFG_PATH: &str = "/var/lib/waydroid/waydroid.cfg";
 
@@ -31,6 +32,7 @@ pub struct PackProbeState {
     pub total_count: usize,
     pub fully_installed: bool,
     pub android_running: bool,
+    pub wine_running: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,6 +53,9 @@ pub enum SoftwareActionRequest {
     InstallPack(PackId),
     AndroidControl { launch: bool },
     InstallApk(PathBuf),
+    RunExe(PathBuf),
+    WineCfg,
+    WineStop,
 }
 
 #[derive(Debug, Clone)]
@@ -182,6 +187,25 @@ fn probe_android_running() -> bool {
         .unwrap_or(false)
 }
 
+fn probe_wine_running() -> bool {
+    let wine_bin = resolve_bin_override("MUTARA_WINE_WRAPPER_BIN", DEFAULT_WINE_WRAPPER_BIN);
+    if Path::new(&wine_bin).is_file() {
+        if let Ok(out) = Command::new(&wine_bin).arg("status").output() {
+            let txt = String::from_utf8_lossy(&out.stdout);
+            return txt.trim().eq_ignore_ascii_case("running")
+                || txt.trim().eq_ignore_ascii_case("active");
+        }
+    }
+    if std::env::var_os("MUTARA_PROBE_PATH_DIR").is_some() {
+        return false;
+    }
+    Command::new("pgrep")
+        .args(["-x", "wineserver"])
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
 pub fn probe_all_packs() -> Vec<PackProbeState> {
     let dirs = candidate_search_dirs();
     let mut out = Vec::with_capacity(PackId::ALL.len());
@@ -203,12 +227,18 @@ pub fn probe_all_packs() -> Vec<PackProbeState> {
         } else {
             false
         };
+        let wine_running = if id == PackId::WindowsWine && fully_installed {
+            probe_wine_running()
+        } else {
+            false
+        };
         out.push(PackProbeState {
             id,
             installed_count,
             total_count,
             fully_installed,
             android_running,
+            wine_running,
         });
     }
     out
@@ -642,6 +672,114 @@ fn execute_request_blocking(
                 headline,
                 log_output: out,
                 open_log_drawer: true,
+            }
+        }
+        SoftwareActionRequest::RunExe(exe_path) => {
+            let wine_bin =
+                resolve_bin_override("MUTARA_WINE_WRAPPER_BIN", DEFAULT_WINE_WRAPPER_BIN);
+            let exe_str = exe_path.to_string_lossy().into_owned();
+            let fname = exe_path
+                .file_name()
+                .map(|n| sanitize_display_text(&n.to_string_lossy()))
+                .unwrap_or_else(|| "application.exe".to_string());
+            let (code, out) = if !exe_path.is_file() {
+                let msg = format!("Executable file not found: {fname}");
+                emit_log_lines(tx, &msg);
+                (1, msg)
+            } else if Path::new(&wine_bin).is_file() {
+                match Command::new(&wine_bin).args(["run", &exe_str]).spawn() {
+                    Ok(_) => {
+                        let msg =
+                            format!("Launching '{fname}' via WineHQ Stable (WINEDEBUG=-all)…");
+                        emit_log_lines(tx, &msg);
+                        (0, msg)
+                    }
+                    Err(e) => {
+                        let msg = format!("Failed launching mutara-wine: {e}");
+                        emit_log_lines(tx, &msg);
+                        (1, msg)
+                    }
+                }
+            } else {
+                let msg = format!(
+                    "mutara-wine unavailable at {} — install WineHQ Stable first.",
+                    sanitize_display_text(&wine_bin)
+                );
+                emit_log_lines(tx, &msg);
+                (127, msg)
+            };
+            let snap = collect_fast_software_snapshot();
+            let headline = if code == 0 {
+                format!("Launched '{fname}' via WineHQ Stable (WINEDEBUG=-all).")
+            } else {
+                format!("Failed launching '{fname}' (exit {code}).")
+            };
+            SoftwareActionCompletion {
+                snapshot: snap,
+                success: code == 0,
+                headline,
+                log_output: out,
+                open_log_drawer: code != 0,
+            }
+        }
+        SoftwareActionRequest::WineCfg => {
+            let wine_bin =
+                resolve_bin_override("MUTARA_WINE_WRAPPER_BIN", DEFAULT_WINE_WRAPPER_BIN);
+            let (code, out) = if Path::new(&wine_bin).is_file() {
+                match Command::new(&wine_bin).arg("cfg").spawn() {
+                    Ok(_) => {
+                        let msg = "Opening Wine Configuration (winecfg)…".to_string();
+                        emit_log_lines(tx, &msg);
+                        (0, msg)
+                    }
+                    Err(e) => {
+                        let msg = format!("Failed launching winecfg: {e}");
+                        emit_log_lines(tx, &msg);
+                        (1, msg)
+                    }
+                }
+            } else {
+                let msg = format!(
+                    "mutara-wine unavailable at {}.",
+                    sanitize_display_text(&wine_bin)
+                );
+                emit_log_lines(tx, &msg);
+                (127, msg)
+            };
+            let snap = collect_fast_software_snapshot();
+            let headline = if code == 0 {
+                "Opened Wine Configuration (winecfg).".to_string()
+            } else {
+                format!("Failed opening Wine Configuration (exit {code}).")
+            };
+            SoftwareActionCompletion {
+                snapshot: snap,
+                success: code == 0,
+                headline,
+                log_output: out,
+                open_log_drawer: code != 0,
+            }
+        }
+        SoftwareActionRequest::WineStop => {
+            let wine_bin =
+                resolve_bin_override("MUTARA_WINE_WRAPPER_BIN", DEFAULT_WINE_WRAPPER_BIN);
+            let (code, out) = if Path::new(&wine_bin).is_file() {
+                run_external_command_streaming(&wine_bin, &["stop"], tx)
+            } else {
+                run_external_command_streaming("wineserver", &["-k"], tx)
+            };
+            let snap = collect_fast_software_snapshot();
+            let headline = if code == 0 {
+                "All Wine processes stopped (0 MB background RAM).".to_string()
+            } else {
+                format!("Wine stop action returned exit {code}.")
+            };
+            SoftwareActionCompletion {
+                snapshot: snap,
+                success: code == 0,
+                headline,
+                log_output: out,
+                open_log_drawer: code != 0,
             }
         }
     }

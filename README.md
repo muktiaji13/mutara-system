@@ -1,10 +1,10 @@
 # Mutara System — Control Center, System Tuner & SysAdmin Suite (`org.mutara.ControlCenter`)
 
-**Mutara System** (`v0.3.0`) adalah suite manajemen sistem native **GTK 4 + Rust** yang dirancang **khusus untuk MutaraOS** oleh **Mukti**. Repositori ini berisi tiga komponen inti sistem MutaraOS dalam satu workspace Cargo:
+**Mutara System** (`v0.3.1`) adalah suite manajemen sistem native **GTK 4 + Rust** yang dirancang **khusus untuk MutaraOS** oleh **Mukti**. Repositori ini berisi tiga komponen inti sistem MutaraOS dalam satu workspace Cargo:
 
 1. **`mutara-control-center`** (`org.mutara.ControlCenter`) — Aplikasi GUI pusat kontrol desktop MutaraOS (10 modul inti + Settings).
 2. **`mutara-tuner` & `mutara-tuner-helper`** (`crates/mutara-tuner`) — Engine CLI & Polkit helper untuk inspeksi bottleneck hardware (`/proc`, `/sys`, PSI, ZRAM) dan tuning kernel/memori transaksional dengan rollback aman.
-3. **`mutara-sysadmin-helper`** (`crates/mutara-tuner`) — Helper Polkit *static-whitelist* (`org.mutara.SysAdmin.policy`) untuk pergantian **OS Environment Mode**, **On-Demand Bluetooth**, **APT System Updater**, **Modular Developer Toolchains**, **Kali-Sec Packs**, dan runtime aplikasi **Android (`.apk`)**.
+3. **`mutara-sysadmin-helper`** (`crates/mutara-tuner`) — Helper Polkit *static-whitelist* (`org.mutara.SysAdmin.policy`) untuk pergantian **OS Environment Mode**, **On-Demand Bluetooth**, **APT System Updater**, **Modular Developer Toolchains**, **Kali-Sec Packs**, runtime aplikasi **Android (`.apk`)**, dan runtime **Windows (`.exe`)**.
 
 Dirancang khusus untuk laptop hemat daya maupun desktop standar (seperti Intel Celeron N4020 dual-core 4-8 GB RAM dengan grafis terintegrasi), seluruh suite ini berjalan **tanpa daemon latar belakang permanen (`0 MB` idle overhead saat ditutup)** dan **tanpa polling pada halaman yang tidak aktif**.
 
@@ -64,7 +64,7 @@ Atau bangun paket `.deb` native untuk MutaraOS:
 
 ```bash
 ./scripts/build-deb.sh
-sudo apt install -y ./target/debian/mutara-control-center_0.3.0_amd64.deb
+sudo apt install -y ./target/debian/mutara-control-center_0.3.1_amd64.deb
 ```
 
 ### 2. Menjalankan Aplikasi & CLI
@@ -105,6 +105,7 @@ sudo ./scripts/uninstall.sh
   - **Developer Toolchains:** Instalasi modular terpisah untuk `Rust (rustup)`, `Node.js 20 LTS`, `Python 3 Dev/venv/pipx`, `Flutter & CMake Desktop Deps`, dan `Google Antigravity CLI (agy)`.
   - **Kali-Sec Packs:** Paket security assessment modular dari repositori Ubuntu Jammy (`Network & Recon Core`, `Web & Endpoint Fuzzing`, `Packet & Credential Audit`) yang terisolasi penuh dari toolchain developer.
   - **Android (`.apk`) Subsystem:** Instalasi on-demand **Waydroid + Cage X11 Kiosk Bridge**, kontrol Start/Stop container (`0 MB` RAM saat berhenti), serta installer file `.apk` langsung.
+  - **Windows (`.exe`) Subsystem:** Instalasi on-demand **WineHQ Official Stable** (64-bit & 32-bit, DEB822 Jammy), launcher langsung `.exe` (`WINEDEBUG=-all`, `0 MB` idle RAM saat ditutup), konfigurasi `winecfg`, dan penghentian instan seluruh proses Wine (`wineserver -k` + otomatis saat **RAM Saver**).
 - **Settings:** Pengaturan interval refresh per halaman (`Dashboard`, `Device Health`, `Task Manager`, `Network Monitor`), pemilihan mode tema (`System Default`, `Dark (Mutara Slate)`, `Light`), dan penyimpanan atomik `O_NOFOLLOW` di `~/.config/mutara-control-center/settings.conf`.
 
 ---

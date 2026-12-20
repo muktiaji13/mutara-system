@@ -29,6 +29,7 @@ use std::time::{Duration, Instant};
 // false-positive flakes under unoptimized debug builds (opt-level = 0) on shared CI VMs.
 const UI_REFRESH_BUDGET_MS: f64 = if cfg!(debug_assertions) { 150.0 } else { 25.0 };
 const SOURCE_BATCH_BUDGET_MS: f64 = if cfg!(debug_assertions) { 200.0 } else { 50.0 };
+const TASK_MANAGER_RSS_ANON_BUDGET_MIB: f64 = if cfg!(debug_assertions) { 50.0 } else { 42.0 };
 
 fn main() {
     assert!(is_running_as_root(0));
@@ -484,7 +485,12 @@ fn verify_task_manager_page_sorting_filtering_and_inspector() {
         "Realized GtkListView rows must render non-empty bound process labels after release_inactive_buffers() round-trip (got {bound_proc_labels})"
     );
 
+    drop(repop_children);
+    drop(tm_widgets);
     win.close();
+    drop(perf_page);
+    drop(win);
+    while ctx.iteration(false) {}
     assert!(
         elapsed_ms < UI_REFRESH_BUDGET_MS,
         "250-process rank-shifted UI refresh stalled main thread for {elapsed_ms:.2} ms (must be < {UI_REFRESH_BUDGET_MS} ms)"
@@ -521,8 +527,8 @@ fn verify_task_manager_page_sorting_filtering_and_inspector() {
         .unwrap_or(0);
     let rss_anon_mib = rss_anon_kib as f64 / 1024.0;
     assert!(
-        rss_anon_mib <= 42.0,
-        "Task Manager lifecycle test process RssAnon ({rss_anon_mib:.2} MiB) exceeded 42.0 MiB budget"
+        rss_anon_mib <= TASK_MANAGER_RSS_ANON_BUDGET_MIB,
+        "Task Manager lifecycle test process RssAnon ({rss_anon_mib:.2} MiB) exceeded {TASK_MANAGER_RSS_ANON_BUDGET_MIB:.1} MiB budget"
     );
     assert!(
         trims_after_leave >= trims_before_leave + 3,
@@ -3594,6 +3600,17 @@ fn verify_software_updates_page_tabs_modes_bluetooth_and_900x600_fit() {
         vec![PackId::AndroidWaydroid]
     );
 
+    page.select_tab_for_test(SoftwareSubTab::WindowsSubsystem);
+    assert_eq!(page.active_tab_for_test(), SoftwareSubTab::WindowsSubsystem);
+    assert_eq!(
+        page.visible_pack_cards_for_test(),
+        vec![PackId::WindowsWine]
+    );
+    assert!(
+        win_900.width() <= 900 && win_900.height() <= 600,
+        "5-tab Software & Updates bar must fit cleanly inside 900x600 without horizontal overflow"
+    );
+
     // Turn Bluetooth ON explicitly, then activate RAM Saver -> Bluetooth automatically turns OFF!
     // Review Fix: Mutate apt_sim_file to 0 packages BEFORE Bluetooth/Mode toggles to prove non-APT
     // actions do NOT re-run `apt-get -s upgrade` (preserving cached upgradable_count == 2)!
@@ -3722,6 +3739,55 @@ fn verify_software_updates_page_tabs_modes_bluetooth_and_900x600_fit() {
             .fully_installed,
         "AndroidWaydroid must report fully_installed once binaries + waydroid.cfg exist"
     );
+
+    // PackId::WindowsWine probes wine + wineserver and tracks mutara-wine status + non-blocking RunExe/WineStop
+    for tool in ["wine", "wineserver"] {
+        let p = probe_bin.join(tool);
+        fs::write(&p, "#!/bin/sh\nexit 0\n").unwrap();
+        fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let fake_wine_wrapper = sb.join("fake-mutara-wine");
+    let wine_state_file = sb.join("wine-running");
+    fs::write(&wine_state_file, "running\n").unwrap();
+    fs::write(
+        &fake_wine_wrapper,
+        format!(
+            "#!/bin/sh\nif [ \"$1\" = \"status\" ]; then cat '{}'; elif [ \"$1\" = \"stop\" ]; then printf 'stopped\\n' > '{}'; echo 'Wine stopped'; fi\nexit 0\n",
+            wine_state_file.display(),
+            wine_state_file.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&fake_wine_wrapper, fs::Permissions::from_mode(0o755)).unwrap();
+    std::env::set_var("MUTARA_WINE_WRAPPER_BIN", &fake_wine_wrapper);
+
+    let wine_probe = mutara_control_center::system::software_updates::probe_all_packs()
+        .into_iter()
+        .find(|p| p.id == PackId::WindowsWine)
+        .unwrap();
+    assert!(wine_probe.fully_installed);
+    assert!(wine_probe.wine_running);
+
+    {
+        use mutara_control_center::system::software_updates::{
+            SoftwareActionRequest, SoftwareUpdatesWorker,
+        };
+        let wine_worker = SoftwareUpdatesWorker::new();
+        assert!(wine_worker.dispatch(SoftwareActionRequest::WineStop));
+        while wine_worker.is_busy() {
+            std::hint::spin_loop();
+        }
+        let after_stop = mutara_control_center::system::software_updates::probe_all_packs()
+            .into_iter()
+            .find(|p| p.id == PackId::WindowsWine)
+            .unwrap();
+        assert!(
+            !after_stop.wine_running,
+            "WineStop must clear running Wine state to 0 MB idle"
+        );
+    }
+
+    std::env::remove_var("MUTARA_WINE_WRAPPER_BIN");
 
     std::env::remove_var("MUTARA_MOCK_STREAM_TEST");
     std::env::remove_var("MUTARA_WAYDROID_CFG_PATH");

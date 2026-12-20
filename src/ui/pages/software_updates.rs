@@ -29,14 +29,16 @@ pub enum SoftwareSubTab {
     DeveloperToolchains,
     KaliSecPacks,
     AndroidSubsystem,
+    WindowsSubsystem,
 }
 
 impl SoftwareSubTab {
-    pub const ALL: [SoftwareSubTab; 4] = [
+    pub const ALL: [SoftwareSubTab; 5] = [
         SoftwareSubTab::SystemUpdates,
         SoftwareSubTab::DeveloperToolchains,
         SoftwareSubTab::KaliSecPacks,
         SoftwareSubTab::AndroidSubsystem,
+        SoftwareSubTab::WindowsSubsystem,
     ];
 
     pub fn stack_name(self) -> &'static str {
@@ -45,15 +47,17 @@ impl SoftwareSubTab {
             Self::DeveloperToolchains => "dev-toolchains",
             Self::KaliSecPacks => "kali-sec",
             Self::AndroidSubsystem => "android-apk",
+            Self::WindowsSubsystem => "windows-exe",
         }
     }
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::SystemUpdates => "System Updates (APT)",
-            Self::DeveloperToolchains => "Developer Toolchains",
-            Self::KaliSecPacks => "Kali-Sec Packs",
+            Self::SystemUpdates => "Updates (APT)",
+            Self::DeveloperToolchains => "Toolchains",
+            Self::KaliSecPacks => "Kali-Sec",
             Self::AndroidSubsystem => "Android (.apk)",
+            Self::WindowsSubsystem => "Windows (.exe)",
         }
     }
 }
@@ -86,7 +90,7 @@ struct SoftwareUpdatesInner {
     mode_summary_lbl: gtk4::Label,
     bt_badge: StatusBadge,
     bt_toggle_btn: gtk4::Button,
-    tab_buttons: [(SoftwareSubTab, gtk4::Button); 4],
+    tab_buttons: [(SoftwareSubTab, gtk4::Button); 5],
     tab_stack: gtk4::Stack,
     apt_status_badge: StatusBadge,
     apt_summary_lbl: gtk4::Label,
@@ -99,11 +103,16 @@ struct SoftwareUpdatesInner {
     android_launch_btn: gtk4::Button,
     android_stop_btn: gtk4::Button,
     android_apk_btn: gtk4::Button,
+    wine_runtime_badge: StatusBadge,
+    wine_run_exe_btn: gtk4::Button,
+    wine_cfg_btn: gtk4::Button,
+    wine_stop_btn: gtk4::Button,
     log_card: gtk4::Box,
     log_status_lbl: gtk4::Label,
     log_close_btn: gtk4::Button,
     log_buffer: gtk4::TextBuffer,
     apk_chooser_hold: RefCell<Option<gtk4::FileChooserNative>>,
+    exe_chooser_hold: RefCell<Option<gtk4::FileChooserNative>>,
     state: RefCell<MutableState>,
 }
 
@@ -125,7 +134,7 @@ impl SoftwareUpdatesPage {
 
         let header = PageHeader::new_simple(
             "Software & Updates",
-            "On-demand OS modes, APT updates, modular developer toolchains, Kali-Sec packs, and Waydroid Android (.apk).",
+            "On-demand OS modes, APT updates, developer toolchains, Kali-Sec packs, Waydroid (.apk), and WineHQ (.exe).",
         );
         root.append(header.widget());
 
@@ -173,9 +182,9 @@ impl SoftwareUpdatesPage {
         top_card.append(&mode_summary_lbl);
         root.append(&top_card);
 
-        // 2. Segmented 4-Tab Bar
+        // 2. Segmented 5-Tab Bar
         let tab_bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
-        let tab_buttons: [(SoftwareSubTab, gtk4::Button); 4] = std::array::from_fn(|idx| {
+        let tab_buttons: [(SoftwareSubTab, gtk4::Button); 5] = std::array::from_fn(|idx| {
             let t = SoftwareSubTab::ALL[idx];
             let btn = gtk4::Button::with_label(t.label());
             btn.add_css_class("st-env-btn");
@@ -326,6 +335,54 @@ impl SoftwareUpdatesPage {
             Some(SoftwareSubTab::AndroidSubsystem.stack_name()),
         );
 
+        // Tab E: Windows (.exe) Subsystem (WineHQ Official Stable + Direct .exe Launcher & Process Killer)
+        let windows_tab = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+        let (wine_pack_box, wine_pack_widgets) =
+            build_pack_card(PackId::WindowsWine, "Install WineHQ Stable");
+        pack_cards.push(wine_pack_widgets);
+        windows_tab.append(&wine_pack_box);
+
+        let wine_ctrl_card = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+        wine_ctrl_card.add_css_class("surface-card");
+        wine_ctrl_card.add_css_class("st-card");
+
+        let wctrl_top = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        let wctrl_hdr = gtk4::Label::new(Some("WINDOWS (.EXE) RUNTIME & PROCESS CONTROL"));
+        wctrl_hdr.add_css_class("inspector-section-label");
+        wctrl_hdr.set_hexpand(true);
+        wctrl_hdr.set_halign(gtk4::Align::Start);
+        let wine_runtime_badge = StatusBadge::new(BadgeTone::Muted, true, "Not Installed");
+        wctrl_top.append(&wctrl_hdr);
+        wctrl_top.append(wine_runtime_badge.widget());
+        wine_ctrl_card.append(&wctrl_top);
+
+        let wctrl_desc = gtk4::Label::new(Some(
+            "Double-click any .exe file in Mutara Files or use Run .exe File below. Runs with WINEDEBUG=-all, uses 0 MB idle RAM when closed, and stops automatically on RAM Saver.",
+        ));
+        wctrl_desc.add_css_class("label-sm-muted");
+        wctrl_desc.set_halign(gtk4::Align::Start);
+        wctrl_desc.set_xalign(0.0);
+        wctrl_desc.set_wrap(true);
+        wine_ctrl_card.append(&wctrl_desc);
+
+        let wctrl_btns = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        let wine_run_exe_btn = gtk4::Button::with_label("Run .exe File…");
+        wine_run_exe_btn.add_css_class("btn-primary");
+        let wine_cfg_btn = gtk4::Button::with_label("Wine Settings");
+        wine_cfg_btn.add_css_class("btn-secondary");
+        let wine_stop_btn = gtk4::Button::with_label("Stop Wine Processes");
+        wine_stop_btn.add_css_class("btn-secondary");
+        wctrl_btns.append(&wine_run_exe_btn);
+        wctrl_btns.append(&wine_cfg_btn);
+        wctrl_btns.append(&wine_stop_btn);
+        wine_ctrl_card.append(&wctrl_btns);
+        windows_tab.append(&wine_ctrl_card);
+
+        tab_stack.add_named(
+            &windows_tab,
+            Some(SoftwareSubTab::WindowsSubsystem.stack_name()),
+        );
+
         let content_scroll = gtk4::ScrolledWindow::builder()
             .hscrollbar_policy(gtk4::PolicyType::Never)
             .vscrollbar_policy(gtk4::PolicyType::Automatic)
@@ -403,11 +460,16 @@ impl SoftwareUpdatesPage {
             android_launch_btn,
             android_stop_btn,
             android_apk_btn,
+            wine_runtime_badge,
+            wine_run_exe_btn,
+            wine_cfg_btn,
+            wine_stop_btn,
             log_card,
             log_status_lbl,
             log_close_btn,
             log_buffer,
             apk_chooser_hold: RefCell::new(None),
+            exe_chooser_hold: RefCell::new(None),
             state: RefCell::new(MutableState {
                 active_mode: fast.active_mode,
                 bluetooth_active: fast.bluetooth_active,
@@ -482,6 +544,7 @@ impl SoftwareUpdatesPage {
             SoftwareSubTab::DeveloperToolchains => PackCategory::DeveloperToolchain,
             SoftwareSubTab::KaliSecPacks => PackCategory::KaliSecPack,
             SoftwareSubTab::AndroidSubsystem => PackCategory::AndroidSubsystem,
+            SoftwareSubTab::WindowsSubsystem => PackCategory::WindowsSubsystem,
         };
         self.inner
             .pack_cards
@@ -742,6 +805,79 @@ fn wire_controls(inner: &Rc<SoftwareUpdatesInner>) {
             });
             *rc.apk_chooser_hold.borrow_mut() = Some(chooser.clone());
             chooser.show();
+        });
+    }
+
+    {
+        let wk = Rc::downgrade(inner);
+        inner.wine_run_exe_btn.connect_clicked(move |btn| {
+            let Some(rc) = wk.upgrade() else {
+                return;
+            };
+            let parent_win = btn.root().and_then(|r| r.downcast::<gtk4::Window>().ok());
+            let chooser = gtk4::FileChooserNative::new(
+                Some("Select Windows Executable (.exe)"),
+                parent_win.as_ref(),
+                gtk4::FileChooserAction::Open,
+                Some("Run .exe"),
+                Some("Cancel"),
+            );
+            let exe_filter = gtk4::FileFilter::new();
+            exe_filter.set_name(Some("Windows Executable (*.exe, *.msi)"));
+            exe_filter.add_pattern("*.exe");
+            exe_filter.add_pattern("*.EXE");
+            exe_filter.add_pattern("*.msi");
+            exe_filter.add_pattern("*.MSI");
+            exe_filter.add_mime_type("application/x-ms-dos-executable");
+            exe_filter.add_mime_type("application/x-msdownload");
+            exe_filter.add_mime_type("application/vnd.microsoft.portable-executable");
+            chooser.add_filter(&exe_filter);
+
+            let wk_resp = Rc::downgrade(&rc);
+            chooser.connect_response(move |dlg, resp| {
+                if let Some(rc_inner) = wk_resp.upgrade() {
+                    if resp == gtk4::ResponseType::Accept {
+                        if let Some(gfile) = dlg.file() {
+                            if let Some(path) = gfile.path() {
+                                dispatch_action(
+                                    &rc_inner,
+                                    SoftwareActionRequest::RunExe(path),
+                                    "Launching Windows .exe via WineHQ Stable…",
+                                );
+                            }
+                        }
+                    }
+                    let _ = rc_inner.exe_chooser_hold.borrow_mut().take();
+                }
+            });
+            *rc.exe_chooser_hold.borrow_mut() = Some(chooser.clone());
+            chooser.show();
+        });
+    }
+
+    {
+        let wk = Rc::downgrade(inner);
+        inner.wine_cfg_btn.connect_clicked(move |_| {
+            if let Some(rc) = wk.upgrade() {
+                dispatch_action(
+                    &rc,
+                    SoftwareActionRequest::WineCfg,
+                    "Opening Wine Configuration (winecfg)…",
+                );
+            }
+        });
+    }
+
+    {
+        let wk = Rc::downgrade(inner);
+        inner.wine_stop_btn.connect_clicked(move |_| {
+            if let Some(rc) = wk.upgrade() {
+                dispatch_action(
+                    &rc,
+                    SoftwareActionRequest::WineStop,
+                    "Stopping active Wine processes (wineserver -k)…",
+                );
+            }
         });
     }
 
@@ -1112,6 +1248,8 @@ fn sync_ui(inner: &SoftwareUpdatesInner) {
 
     let mut android_installed = false;
     let mut android_running = false;
+    let mut wine_installed = false;
+    let mut wine_running = false;
 
     for card in &inner.pack_cards {
         let probe = packs.iter().find(|p| p.id == card.id);
@@ -1122,6 +1260,9 @@ fn sync_ui(inner: &SoftwareUpdatesInner) {
                 if card.id == PackId::AndroidWaydroid {
                     android_installed = true;
                     android_running = p.android_running;
+                } else if card.id == PackId::WindowsWine {
+                    wine_installed = true;
+                    wine_running = p.wine_running;
                 }
             }
             Some(p) if p.installed_count > 0 => {
@@ -1159,4 +1300,23 @@ fn sync_ui(inner: &SoftwareUpdatesInner) {
     inner
         .android_apk_btn
         .set_sensitive(!busy && android_installed);
+
+    if !wine_installed {
+        inner
+            .wine_runtime_badge
+            .set_state(BadgeTone::Muted, "Not Installed");
+    } else if wine_running {
+        inner
+            .wine_runtime_badge
+            .set_state(BadgeTone::Success, "Running (wineserver)");
+    } else {
+        inner
+            .wine_runtime_badge
+            .set_state(BadgeTone::Info, "Idle (0 MB RAM)");
+    }
+    inner
+        .wine_run_exe_btn
+        .set_sensitive(!busy && wine_installed);
+    inner.wine_cfg_btn.set_sensitive(!busy && wine_installed);
+    inner.wine_stop_btn.set_sensitive(!busy && wine_installed);
 }
