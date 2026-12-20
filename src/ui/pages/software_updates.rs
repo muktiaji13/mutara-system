@@ -438,6 +438,18 @@ impl SoftwareUpdatesPage {
         log_card.append(&log_scroll);
         root.append(&log_card);
 
+        let initial_tab = match std::env::var("MUTARA_SOFTWARE_TAB")
+            .ok()
+            .as_deref()
+            .map(str::trim)
+        {
+            Some("windows-exe" | "windows" | "wine") => SoftwareSubTab::WindowsSubsystem,
+            Some("android-apk" | "android") => SoftwareSubTab::AndroidSubsystem,
+            Some("kali-sec") => SoftwareSubTab::KaliSecPacks,
+            Some("dev-toolchains") => SoftwareSubTab::DeveloperToolchains,
+            _ => SoftwareSubTab::SystemUpdates,
+        };
+
         let inner = Rc::new(SoftwareUpdatesInner {
             worker,
             apt_scanner: AptCacheScanner::new(),
@@ -473,7 +485,7 @@ impl SoftwareUpdatesPage {
             state: RefCell::new(MutableState {
                 active_mode: fast.active_mode,
                 bluetooth_active: fast.bluetooth_active,
-                active_tab: SoftwareSubTab::SystemUpdates,
+                active_tab: initial_tab,
                 upgradable: Vec::new(),
                 packs: fast.packs,
                 apt_generation: 0,
