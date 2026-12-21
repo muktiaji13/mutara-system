@@ -40,7 +40,7 @@ mod tests {
     #[test]
     fn cargo_and_application_metadata_are_consistent() {
         assert_eq!(env!("CARGO_PKG_NAME"), "mutara-control-center");
-        assert_eq!(env!("CARGO_PKG_VERSION"), "0.3.2");
+        assert_eq!(env!("CARGO_PKG_VERSION"), "0.3.3");
         assert_eq!(env!("CARGO_PKG_LICENSE"), "GPL-3.0-or-later");
         assert_eq!(
             env!("CARGO_PKG_AUTHORS"),

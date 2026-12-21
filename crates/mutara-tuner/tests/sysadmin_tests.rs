@@ -232,11 +232,13 @@ fn android_waydroid_pack_disables_autostart_immediately_after_init() {
                 "-y",
                 "--no-install-recommends",
                 "waydroid",
+                "weston",
                 "cage",
+                "xwayland",
                 "lxc",
             ],
         )
-        .expect("must install waydroid cage lxc");
+        .expect("must install waydroid weston cage xwayland lxc");
     let init_idx = runner
         .index_of_call("waydroid", &["init", "-s", "VANILLA", "-f"])
         .expect("must initialize VANILLA waydroid image");

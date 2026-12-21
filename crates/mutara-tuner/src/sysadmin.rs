@@ -210,7 +210,15 @@ impl PackId {
             ],
             Self::SecWeb => &["gobuster", "ffuf", "sqlmap", "nikto", "whatweb"],
             Self::SecAudit => &["tshark", "wireshark", "john", "hydra"],
-            Self::AndroidWaydroid => &["waydroid", "cage", "lxc", "curl", "ca-certificates"],
+            Self::AndroidWaydroid => &[
+                "waydroid",
+                "weston",
+                "cage",
+                "xwayland",
+                "lxc",
+                "curl",
+                "ca-certificates",
+            ],
             Self::WindowsWine => &["winehq-stable"],
         }
     }
@@ -798,7 +806,9 @@ pub fn execute_sysadmin_command(
                         "-y",
                         "--no-install-recommends",
                         "waydroid",
+                        "weston",
                         "cage",
+                        "xwayland",
                         "lxc",
                         "curl",
                         "ca-certificates",
@@ -809,6 +819,11 @@ pub fn execute_sysadmin_command(
                     ],
                     &apt_env,
                 )?;
+                // Rewrite upstream Waydroid.desktop so Whisker Menu opens the Weston X11 bridge on MutaraOS
+                let _ = runner.write_file(
+                    Path::new("/usr/share/applications/Waydroid.desktop"),
+                    b"[Desktop Entry]\nType=Application\nName=Waydroid Android\nGenericName=Android Container\nComment=Open full Android screen via Mutara Waydroid Subsystem\nExec=/usr/local/bin/mutara-android launch\nIcon=waydroid\nTerminal=false\nCategories=System;Utility;\nActions=stop;\n\n[Desktop Action stop]\nName=Stop Waydroid (0 MB RAM)\nExec=/usr/local/bin/mutara-android stop\nIcon=waydroid\n",
+                );
                 let init_out = run_checked(
                     runner,
                     "waydroid",

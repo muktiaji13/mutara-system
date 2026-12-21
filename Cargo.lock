@@ -424,7 +424,7 @@ dependencies = [
 
 [[package]]
 name = "mutara-control-center"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "gtk4",
  "libc",
@@ -434,7 +434,7 @@ dependencies = [
 
 [[package]]
 name = "mutara-tuner"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "libc",
 ]
