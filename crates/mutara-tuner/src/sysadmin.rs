@@ -830,6 +830,14 @@ pub fn execute_sysadmin_command(
             }
             PackId::WindowsWine => {
                 run_checked(runner, "dpkg", &["--add-architecture", "i386"], &base_env)?;
+                // Guard Multi-Arch: same C libraries (specifically libgd3 required by libgphoto2-6:i386)
+                // against amd64-only version bumps from third-party PHP PPAs (e.g. ondrej/php).
+                let multiarch_pin_path =
+                    Path::new("/etc/apt/preferences.d/99-mutara-multiarch-ppa-guard");
+                runner.write_file(
+                    multiarch_pin_path,
+                    b"Package: libgd3 libgd3:i386\nPin: release o=Ubuntu\nPin-Priority: 1001\n\nPackage: *\nPin: release o=LP-PPA-ondrej-php\nPin-Priority: 100\n\nPackage: php*\nPin: release o=LP-PPA-ondrej-php\nPin-Priority: 500\n",
+                )?;
                 let sources_path = Path::new("/etc/apt/sources.list.d/winehq-jammy.sources");
                 let key_path = Path::new("/etc/apt/keyrings/winehq-archive.key");
                 if !runner.file_exists(sources_path) || !runner.file_exists(key_path) {
@@ -882,6 +890,8 @@ pub fn execute_sysadmin_command(
                     &["update", "-o", "Acquire::ForceIPv4=true"],
                     &apt_env,
                 )?;
+                let had_cups = runner.file_exists(Path::new("/usr/sbin/cupsd"));
+                let had_avahi = runner.file_exists(Path::new("/usr/sbin/avahi-daemon"));
                 let out = run_checked(
                     runner,
                     "apt-get",
@@ -889,6 +899,7 @@ pub fn execute_sysadmin_command(
                         "install",
                         "-y",
                         "--install-recommends",
+                        "--allow-downgrades",
                         "winehq-stable",
                         "-o",
                         "Dpkg::Options::=--force-confdef",
@@ -897,6 +908,34 @@ pub fn execute_sysadmin_command(
                     ],
                     &apt_env,
                 )?;
+                // WineHQ `--install-recommends` pulls in `cups` and `avahi-daemon`; if neither was
+                // pre-installed on the host, disable their background autostart to preserve 0 MB idle overhead.
+                if !had_cups {
+                    let _ = runner.run(
+                        "systemctl",
+                        &[
+                            "disable",
+                            "--now",
+                            "cups.service",
+                            "cups.socket",
+                            "cups.path",
+                            "cups-browsed.service",
+                        ],
+                        &base_env,
+                    );
+                }
+                if !had_avahi {
+                    let _ = runner.run(
+                        "systemctl",
+                        &[
+                            "disable",
+                            "--now",
+                            "avahi-daemon.service",
+                            "avahi-daemon.socket",
+                        ],
+                        &base_env,
+                    );
+                }
                 Ok(out)
             }
             PackId::DevPython

@@ -1,6 +1,6 @@
 [package]
 name = "mutara-tuner"
-version = "0.3.1"
+version = "0.3.2"
 edition = "2021"
 rust-version = "1.75"
 description = "Hardware-aware Linux system analysis and safe configuration tuning engine for MutaraOS"

@@ -1,6 +1,6 @@
 # Mutara System — Control Center, System Tuner & SysAdmin Suite (`org.mutara.ControlCenter`)
 
-**Mutara System** (`v0.3.1`) adalah suite manajemen sistem native **GTK 4 + Rust** yang dirancang **khusus untuk MutaraOS** oleh **Mukti**. Repositori ini berisi tiga komponen inti sistem MutaraOS dalam satu workspace Cargo:
+**Mutara System** (`v0.3.2`) adalah suite manajemen sistem native **GTK 4 + Rust** yang dirancang **khusus untuk MutaraOS** oleh **Mukti**. Repositori ini berisi tiga komponen inti sistem MutaraOS dalam satu workspace Cargo:
 
 1. **`mutara-control-center`** (`org.mutara.ControlCenter`) — Aplikasi GUI pusat kontrol desktop MutaraOS (10 modul inti + Settings).
 2. **`mutara-tuner` & `mutara-tuner-helper`** (`crates/mutara-tuner`) — Engine CLI & Polkit helper untuk inspeksi bottleneck hardware (`/proc`, `/sys`, PSI, ZRAM) dan tuning kernel/memori transaksional dengan rollback aman.
@@ -64,7 +64,7 @@ Atau bangun paket `.deb` native untuk MutaraOS:
 
 ```bash
 ./scripts/build-deb.sh
-sudo apt install -y ./target/debian/mutara-control-center_0.3.1_amd64.deb
+sudo apt install -y ./target/debian/mutara-control-center_0.3.2_amd64.deb
 ```
 
 ### 2. Menjalankan Aplikasi & CLI

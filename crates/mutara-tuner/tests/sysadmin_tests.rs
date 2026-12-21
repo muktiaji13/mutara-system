@@ -375,11 +375,31 @@ fn windows_wine_pack_enables_i386_and_configures_winehq_jammy_without_add_apt_re
     let inst_idx = runner
         .index_of_call(
             "apt-get",
-            &["install", "-y", "--install-recommends", "winehq-stable"],
+            &[
+                "install",
+                "-y",
+                "--install-recommends",
+                "--allow-downgrades",
+                "winehq-stable",
+            ],
         )
-        .expect("must install winehq-stable");
+        .expect("must install winehq-stable with --allow-downgrades for Multi-Arch PPA alignment");
 
     assert!(i386_idx < upd_idx && key_idx < upd_idx && upd_idx < inst_idx);
+
+    let pin_bytes = runner
+        .files
+        .get(Path::new(
+            "/etc/apt/preferences.d/99-mutara-multiarch-ppa-guard",
+        ))
+        .expect(
+            "must write Multi-Arch PPA guard pin so ondrej/php libgd3 never blocks i386 WineHQ",
+        );
+    let pin_txt = String::from_utf8_lossy(pin_bytes);
+    assert!(pin_txt.contains("Package: libgd3 libgd3:i386"));
+    assert!(pin_txt.contains("Pin: release o=Ubuntu"));
+    assert!(pin_txt.contains("Pin-Priority: 1001"));
+    assert!(pin_txt.contains("Pin: release o=LP-PPA-ondrej-php"));
 
     let sources_bytes = runner
         .files
@@ -390,4 +410,40 @@ fn windows_wine_pack_enables_i386_and_configures_winehq_jammy_without_add_apt_re
     assert!(sources_txt.contains("Suites: jammy"));
     assert!(sources_txt.contains("Architectures: amd64 i386"));
     assert!(sources_txt.contains("Signed-By: /etc/apt/keyrings/winehq-archive.key"));
+
+    let cups_disable_idx = runner
+        .index_of_call(
+            "systemctl",
+            &[
+                "disable",
+                "--now",
+                "cups.service",
+                "cups.socket",
+                "cups.path",
+                "cups-browsed.service",
+            ],
+        )
+        .expect("must disable newly pulled-in cups daemons to keep 0 MB idle WineHQ overhead");
+    let avahi_disable_idx = runner
+        .index_of_call(
+            "systemctl",
+            &[
+                "disable",
+                "--now",
+                "avahi-daemon.service",
+                "avahi-daemon.socket",
+            ],
+        )
+        .expect("must disable newly pulled-in avahi-daemon to keep 0 MB idle WineHQ overhead");
+    assert!(inst_idx < cups_disable_idx && inst_idx < avahi_disable_idx);
+
+    // Pre-existing host CUPS/Avahi installations must not be disabled
+    let mut pre_runner = MockRunner::with_existing(&["/usr/sbin/cupsd", "/usr/sbin/avahi-daemon"]);
+    execute_sysadmin_command(
+        &SysAdminCommand::InstallPack(PackId::WindowsWine),
+        &mut pre_runner,
+    )
+    .expect("windows-wine install succeeds with pre-existing cups/avahi");
+    assert!(!pre_runner.has_call("systemctl", &["disable", "--now", "cups.service"]));
+    assert!(!pre_runner.has_call("systemctl", &["disable", "--now", "avahi-daemon.service"]));
 }
