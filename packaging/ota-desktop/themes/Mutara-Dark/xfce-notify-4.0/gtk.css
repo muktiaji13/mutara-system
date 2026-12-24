@@ -1,0 +1,73 @@
+/* MutaraOS OS Notification Theme (Solid Slate) */
+window#XfceNotifyWindow,
+window#XfceNotifyWindow.background,
+window#XfceNotifyWindow.xfce4-notifyd,
+#XfceNotifyWindow,
+#XfceNotifyWindow.xfce4-notifyd {
+  background-image: none;
+  background-color: #111827;
+  color: #F1F5F9;
+  border: 1px solid #334155;
+  border-radius: 12px;
+  padding: 16px 18px;
+  box-shadow: none;
+}
+
+#XfceNotifyWindow:hover {
+  background-color: #182235;
+  border-color: #3B82F6;
+}
+
+#XfceNotifyWindow label,
+#XfceNotifyWindow image {
+  color: #F1F5F9;
+}
+
+#XfceNotifyWindow label#summary {
+  color: #F8FAFC;
+  font-weight: 700;
+  font-size: 13px;
+}
+
+#XfceNotifyWindow label#body {
+  color: #94A3B8;
+  font-size: 12px;
+}
+
+#XfceNotifyWindow button {
+  background-image: none;
+  background-color: #182235;
+  color: #F1F5F9;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  min-height: 28px;
+  padding: 2px 12px;
+  box-shadow: none;
+}
+
+#XfceNotifyWindow button:hover {
+  background-color: #2563EB;
+  border-color: #3B82F6;
+  color: #F8FAFC;
+}
+
+#XfceNotifyWindow progressbar {
+  min-height: 6px;
+  border-radius: 4px;
+}
+
+#XfceNotifyWindow progressbar trough {
+  background-image: none;
+  background-color: #0B0F19;
+  border: 1px solid #1E293B;
+  border-radius: 4px;
+  min-height: 6px;
+}
+
+#XfceNotifyWindow progressbar progress {
+  background-image: none;
+  background-color: #3B82F6;
+  border: none;
+  border-radius: 4px;
+  min-height: 6px;
+}

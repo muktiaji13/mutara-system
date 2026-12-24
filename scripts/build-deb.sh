@@ -92,11 +92,13 @@ fi
 mkdir -p "${OUT_DIR}"
 OUT_DIR="$(cd "${OUT_DIR}" && pwd)"
 
+TARGET_DIR="${CARGO_TARGET_DIR:-${REPO_ROOT}/target}"
+
 build_remapped_release() {
     local home_dir="${HOME:-/nonexistent}"
     local cargo_home="${CARGO_HOME:-${home_dir}/.cargo}"
     local rustup_home="${RUSTUP_HOME:-${home_dir}/.rustup}"
-    RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=${home_dir}=~ --remap-path-prefix=${cargo_home}=~/.cargo --remap-path-prefix=${rustup_home}=~/.rustup --remap-path-prefix=${REPO_ROOT}=." \
+    RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=/mnt/hdd${home_dir}=~ --remap-path-prefix=${home_dir}=~ --remap-path-prefix=${cargo_home}=~/.cargo --remap-path-prefix=${rustup_home}=~/.rustup --remap-path-prefix=${REPO_ROOT}=." \
         cargo build --manifest-path "${REPO_ROOT}/Cargo.toml" --workspace --release --locked
 }
 
@@ -114,24 +116,24 @@ BINARY_SRC=""
 if [[ -n "${EXPLICIT_BINARY}" ]]; then
     [[ -f "${EXPLICIT_BINARY}" ]] || die "Specified binary '${EXPLICIT_BINARY}' does not exist."
     BINARY_SRC="${EXPLICIT_BINARY}"
-    if ! is_clean_elf "${REPO_ROOT}/target/release/mutara-tuner" \
-        || ! is_clean_elf "${REPO_ROOT}/target/release/mutara-tuner-helper" \
-        || ! is_clean_elf "${REPO_ROOT}/target/release/mutara-sysadmin-helper"; then
+    if ! is_clean_elf "${TARGET_DIR}/release/mutara-tuner" \
+        || ! is_clean_elf "${TARGET_DIR}/release/mutara-tuner-helper" \
+        || ! is_clean_elf "${TARGET_DIR}/release/mutara-sysadmin-helper"; then
         if command -v cargo >/dev/null 2>&1; then
             info "Building path-remapped System Tuner companion binaries..."
             build_remapped_release
         fi
     fi
-elif is_clean_elf "${REPO_ROOT}/target/release/mutara-control-center" \
-    && is_clean_elf "${REPO_ROOT}/target/release/mutara-tuner" \
-    && is_clean_elf "${REPO_ROOT}/target/release/mutara-tuner-helper" \
-    && is_clean_elf "${REPO_ROOT}/target/release/mutara-sysadmin-helper"; then
-    BINARY_SRC="${REPO_ROOT}/target/release/mutara-control-center"
+elif is_clean_elf "${TARGET_DIR}/release/mutara-control-center" \
+    && is_clean_elf "${TARGET_DIR}/release/mutara-tuner" \
+    && is_clean_elf "${TARGET_DIR}/release/mutara-tuner-helper" \
+    && is_clean_elf "${TARGET_DIR}/release/mutara-sysadmin-helper"; then
+    BINARY_SRC="${TARGET_DIR}/release/mutara-control-center"
 else
     command -v cargo >/dev/null 2>&1 || die "Path-remapped release binaries missing and 'cargo' is not installed."
     info "Building path-remapped workspace release binaries with Cargo..."
     build_remapped_release
-    BINARY_SRC="${REPO_ROOT}/target/release/mutara-control-center"
+    BINARY_SRC="${TARGET_DIR}/release/mutara-control-center"
 fi
 
 # Verify actual ELF machine architecture before labeling package amd64/arm64
@@ -195,13 +197,48 @@ done
 install -Dm0644 "${REPO_ROOT}/packaging/debian/copyright" \
     "${STAGE_DIR}/usr/share/doc/mutara-control-center/copyright"
 
+# Stage OTA desktop theme, frosted-glass notification CSS, picom configs, and mutara-profile when bundled
+OTA_DIR="${REPO_ROOT}/packaging/ota-desktop"
+if [[ -d "${OTA_DIR}" ]]; then
+    if [[ -f "${OTA_DIR}/mutara-profile" ]]; then
+        install -Dm0755 "${OTA_DIR}/mutara-profile" "${STAGE_DIR}/usr/local/bin/mutara-profile"
+    fi
+    for pconf in picom-glass-glx.conf picom-glass-xrender.conf; do
+        if [[ -f "${OTA_DIR}/${pconf}" ]]; then
+            install -Dm0644 "${OTA_DIR}/${pconf}" "${STAGE_DIR}/etc/xdg/mutara/${pconf}"
+        fi
+    done
+    if [[ -d "${OTA_DIR}/design-system" ]]; then
+        for ds_f in "${OTA_DIR}/design-system/"*.css; do
+            [[ -f "${ds_f}" ]] || continue
+            install -Dm0644 "${ds_f}" "${STAGE_DIR}/usr/share/mutara/design-system/$(basename "${ds_f}")"
+        done
+    fi
+    for tname in Mutara-Dark Mutara-Glass; do
+        if [[ -f "${OTA_DIR}/themes/${tname}/xfce-notify-4.0/gtk.css" ]]; then
+            install -Dm0644 "${OTA_DIR}/themes/${tname}/xfce-notify-4.0/gtk.css" \
+                "${STAGE_DIR}/usr/share/themes/${tname}/xfce-notify-4.0/gtk.css"
+        fi
+    done
+fi
+
 # Normalize all staged directories (including STAGE_DIR root) to 00755, clearing any inherited setgid bit
 find "${STAGE_DIR}" -type d -exec chmod 00755 {} +
 
-INSTALLED_KB="$(du -sk "${STAGE_DIR}/usr" | awk '{print $1}')"
+STAGE_ROOTS=(usr)
+[[ -d "${STAGE_DIR}/etc" ]] && STAGE_ROOTS+=(etc)
+INSTALLED_KB="$(du -sk "${STAGE_ROOTS[@]/#/${STAGE_DIR}/}" | awk '{sum+=$1} END {print sum}')"
 
 mkdir -p "${STAGE_DIR}/DEBIAN"
 chmod 00755 "${STAGE_DIR}" "${STAGE_DIR}/DEBIAN"
+
+if [[ -d "${STAGE_DIR}/etc" ]]; then
+    (
+        cd "${STAGE_DIR}"
+        LC_ALL=C find etc -type f | LC_ALL=C sort | sed 's|^|/|' > DEBIAN/conffiles
+    )
+    chmod 0644 "${STAGE_DIR}/DEBIAN/conffiles"
+fi
 
 cat <<EOF > "${STAGE_DIR}/DEBIAN/control"
 Package: mutara-control-center
@@ -210,7 +247,7 @@ Section: utils
 Priority: optional
 Architecture: ${DEB_ARCH}
 Installed-Size: ${INSTALLED_KB}
-Maintainer: Mukti <theyogapratama87@gmail.com>
+Maintainer: Mukti <mutara-os@users.noreply.github.com>
 Homepage: https://github.com/muktiaji13/mutara-system
 Depends: libc6 (>= 2.34), libgtk-4-1 (>= 4.6), libcairo2, libglib2.0-0t64 (>= 2.72) | libglib2.0-0 (>= 2.72), libgcc-s1 (>= 4.2), librsvg2-common
 Recommends: desktop-file-utils, xdg-desktop-portal-gtk | xdg-desktop-portal, gsettings-desktop-schemas, pkexec | policykit-1
@@ -218,6 +255,7 @@ Description: Native GTK4 system management and hardware-aware tuning utility for
  Mutara Control Center consolidates system health overview, hardware
  diagnostics, process inspection, storage analysis, network monitoring,
  startup management, system care, selective SHA-256 verified backup,
+ desktop appearance & frosted-glass OTA theme synchronization,
  and hardware-aware reversible system tuning (Mutara System Tuner)
  into a single lightweight native GTK4 desktop application.
 EOF
@@ -232,6 +270,23 @@ if [ "$1" = "configure" ]; then
     fi
     if command -v update-desktop-database >/dev/null 2>&1; then
         update-desktop-database -q /usr/share/applications || true
+    fi
+    if [ -x /usr/local/bin/mutara-profile ] && command -v runuser >/dev/null 2>&1; then
+        for rdir in /run/user/[0-9]*; do
+            [ -d "$rdir" ] || continue
+            uid="${rdir#/run/user/}"
+            [ "$uid" -ge 1000 ] 2>/dev/null || continue
+            uname="$(id -nu "$uid" 2>/dev/null || true)"
+            [ -n "$uname" ] || continue
+            uhome="$(getent passwd "$uname" 2>/dev/null | cut -d: -f6 || true)"
+            [ -n "$uhome" ] || continue
+            runuser -u "$uname" -- env \
+                HOME="$uhome" \
+                DISPLAY=":0" \
+                XDG_RUNTIME_DIR="$rdir" \
+                DBUS_SESSION_BUS_ADDRESS="unix:path=$rdir/bus" \
+                /usr/local/bin/mutara-profile sync-ui >/dev/null 2>&1 || true
+        done
     fi
 fi
 exit 0
@@ -255,10 +310,10 @@ EOF
 
 chmod 0755 "${STAGE_DIR}/DEBIAN/postinst" "${STAGE_DIR}/DEBIAN/postrm"
 
-# Generate deterministic Debian md5sums over all staged regular files under usr/
+# Generate deterministic Debian md5sums over all staged regular files under usr/ and etc/
 (
     cd "${STAGE_DIR}"
-    LC_ALL=C find usr -type f -print0 | LC_ALL=C sort -z | xargs -0 md5sum > DEBIAN/md5sums
+    LC_ALL=C find "${STAGE_ROOTS[@]}" -type f -print0 | LC_ALL=C sort -z | xargs -0 md5sum > DEBIAN/md5sums
 )
 chmod 0644 "${STAGE_DIR}/DEBIAN/md5sums"
 
@@ -282,6 +337,7 @@ else
 
     mv "${STAGE_DIR}/DEBIAN/"* "${CTRL_SRC}/"
     mv "${STAGE_DIR}/usr" "${DATA_SRC}/usr"
+    [[ -d "${STAGE_DIR}/etc" ]] && mv "${STAGE_DIR}/etc" "${DATA_SRC}/etc"
     find "${CTRL_SRC}" "${DATA_SRC}" -type d -exec chmod 00755 {} +
 
     printf '2.0\n' > "${WORK_DIR}/debian-binary"

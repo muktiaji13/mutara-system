@@ -4,6 +4,11 @@
 // Centralized Mutara Master Design System Theme Engine (v0.2.0 Dark-only Slate identity).
 
 use crate::config::ThemePreference;
+use crate::config_desktop::{
+    active_profile_path, load_desktop_ui_config, read_active_profile_name,
+    resolve_effective_desktop_ui, resolve_glass_gtk4_css_source, sync_user_desktop_theme_assets,
+    VisualStyle,
+};
 use crate::ui::icons::apply_resolved_theme_to_icons;
 use crate::ui::load_css_provider;
 use gtk4::gdk;
@@ -52,6 +57,8 @@ type ThemeListenerFn = Rc<dyn Fn(ResolvedTheme)>;
 
 struct ThemeRuntimeState {
     base_css_installed: bool,
+    glass_provider: Option<gtk4::CssProvider>,
+    glass_active: bool,
     preference: ThemePreference,
     resolved: ResolvedTheme,
 }
@@ -60,6 +67,8 @@ thread_local! {
     static THEME_STATE: RefCell<ThemeRuntimeState> = const {
         RefCell::new(ThemeRuntimeState {
             base_css_installed: false,
+            glass_provider: None,
+            glass_active: false,
             preference: ThemePreference::Dark,
             resolved: ResolvedTheme::Dark,
         })
@@ -110,6 +119,44 @@ fn apply_gtk_settings_color_scheme(gtk_settings: &gtk4::Settings) {
     gtk_settings.set_gtk_application_prefer_dark_theme(true);
 }
 
+pub fn is_glass_css_active_for_test() -> bool {
+    THEME_STATE.with(|st| st.borrow().glass_active)
+}
+
+pub fn reload_desktop_glass_css() -> bool {
+    let _ = sync_user_desktop_theme_assets();
+    let cfg = load_desktop_ui_config();
+    let prof = read_active_profile_name(&active_profile_path());
+    let eff = resolve_effective_desktop_ui(&cfg, &prof);
+    let enable_glass = eff.style == VisualStyle::Glass;
+    let display_opt = gdk::Display::default();
+
+    THEME_STATE.with(|st_cell| {
+        let mut st = st_cell.borrow_mut();
+        st.glass_active = enable_glass;
+        if let Some(display) = &display_opt {
+            let provider = st.glass_provider.get_or_insert_with(|| {
+                let p = gtk4::CssProvider::new();
+                gtk4::style_context_add_provider_for_display(
+                    display,
+                    &p,
+                    gtk4::STYLE_PROVIDER_PRIORITY_USER + 2,
+                );
+                p
+            });
+            let css = if enable_glass {
+                resolve_glass_gtk4_css_source()
+            } else {
+                String::new()
+            };
+            #[allow(deprecated)]
+            provider.load_from_data(&css);
+        }
+    });
+
+    enable_glass
+}
+
 pub fn apply_theme_preference(_pref: ThemePreference) -> ResolvedTheme {
     let next_resolved = ResolvedTheme::Dark;
     let display_opt = gdk::Display::default();
@@ -142,6 +189,8 @@ pub fn apply_theme_preference(_pref: ThemePreference) -> ResolvedTheme {
         }
         THEME_APPLIED_ONCE.set(true);
     });
+
+    let _ = reload_desktop_glass_css();
 
     if resolved_changed {
         apply_resolved_theme_to_icons(next_resolved);

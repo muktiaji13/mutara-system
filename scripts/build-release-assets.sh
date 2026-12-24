@@ -84,11 +84,13 @@ RELEASE_INSTALL_MD="${REPO_ROOT}/packaging/release/INSTALL.md"
 [[ -f "${REPO_ROOT}/LICENSE" ]] || die "Missing LICENSE file."
 [[ -f "${REPO_ROOT}/README.md" ]] || die "Missing README.md file."
 
+TARGET_DIR="${CARGO_TARGET_DIR:-${REPO_ROOT}/target}"
+
 build_remapped_release() {
     local home_dir="${HOME:-/nonexistent}"
     local cargo_home="${CARGO_HOME:-${home_dir}/.cargo}"
     local rustup_home="${RUSTUP_HOME:-${home_dir}/.rustup}"
-    RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=${home_dir}=~ --remap-path-prefix=${cargo_home}=~/.cargo --remap-path-prefix=${rustup_home}=~/.rustup --remap-path-prefix=${REPO_ROOT}=." \
+    RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=/mnt/hdd${home_dir}=~ --remap-path-prefix=${home_dir}=~ --remap-path-prefix=${cargo_home}=~/.cargo --remap-path-prefix=${rustup_home}=~/.rustup --remap-path-prefix=${REPO_ROOT}=." \
         cargo build --manifest-path "${REPO_ROOT}/Cargo.toml" --workspace --release --locked
 }
 
@@ -106,25 +108,25 @@ BINARY_SRC=""
 if [[ -n "${EXPLICIT_BINARY}" ]]; then
     [[ -f "${EXPLICIT_BINARY}" ]] || die "Specified binary '${EXPLICIT_BINARY}' does not exist."
     BINARY_SRC="${EXPLICIT_BINARY}"
-    if ! is_clean_elf "${REPO_ROOT}/target/release/mutara-tuner" \
-        || ! is_clean_elf "${REPO_ROOT}/target/release/mutara-tuner-helper" \
-        || ! is_clean_elf "${REPO_ROOT}/target/release/mutara-sysadmin-helper"; then
+    if ! is_clean_elf "${TARGET_DIR}/release/mutara-tuner" \
+        || ! is_clean_elf "${TARGET_DIR}/release/mutara-tuner-helper" \
+        || ! is_clean_elf "${TARGET_DIR}/release/mutara-sysadmin-helper"; then
         if command -v cargo >/dev/null 2>&1; then
             info "Building path-remapped System Tuner companion binaries..."
             build_remapped_release
         fi
     fi
 elif [[ "${FORCE_BUILD}" -eq 0 ]] \
-    && is_clean_elf "${REPO_ROOT}/target/release/mutara-control-center" \
-    && is_clean_elf "${REPO_ROOT}/target/release/mutara-tuner" \
-    && is_clean_elf "${REPO_ROOT}/target/release/mutara-tuner-helper" \
-    && is_clean_elf "${REPO_ROOT}/target/release/mutara-sysadmin-helper"; then
-    BINARY_SRC="${REPO_ROOT}/target/release/mutara-control-center"
+    && is_clean_elf "${TARGET_DIR}/release/mutara-control-center" \
+    && is_clean_elf "${TARGET_DIR}/release/mutara-tuner" \
+    && is_clean_elf "${TARGET_DIR}/release/mutara-tuner-helper" \
+    && is_clean_elf "${TARGET_DIR}/release/mutara-sysadmin-helper"; then
+    BINARY_SRC="${TARGET_DIR}/release/mutara-control-center"
 else
     command -v cargo >/dev/null 2>&1 || die "'cargo' is required to build the path-remapped release binaries."
     info "Building path-remapped workspace release binaries with Cargo..."
     build_remapped_release
-    BINARY_SRC="${REPO_ROOT}/target/release/mutara-control-center"
+    BINARY_SRC="${TARGET_DIR}/release/mutara-control-center"
 fi
 
 # Verify actual host & ELF architecture before labeling assets amd64/arm64
@@ -174,14 +176,14 @@ BUNDLE_ROOT="${WORK_DIR}/${BUNDLE_DIR_NAME}"
 mkdir -p "${BUNDLE_ROOT}/scripts" "${BUNDLE_ROOT}/resources/desktop" "${BUNDLE_ROOT}/resources/icons" "${BUNDLE_ROOT}/packaging/polkit"
 
 install -m 0755 "${BINARY_SRC}" "${BUNDLE_ROOT}/mutara-control-center"
-if [[ -f "${REPO_ROOT}/target/release/mutara-tuner" ]]; then
-    install -m 0755 "${REPO_ROOT}/target/release/mutara-tuner" "${BUNDLE_ROOT}/mutara-tuner"
+if [[ -f "${TARGET_DIR}/release/mutara-tuner" ]]; then
+    install -m 0755 "${TARGET_DIR}/release/mutara-tuner" "${BUNDLE_ROOT}/mutara-tuner"
 fi
-if [[ -f "${REPO_ROOT}/target/release/mutara-tuner-helper" ]]; then
-    install -m 0755 "${REPO_ROOT}/target/release/mutara-tuner-helper" "${BUNDLE_ROOT}/mutara-tuner-helper"
+if [[ -f "${TARGET_DIR}/release/mutara-tuner-helper" ]]; then
+    install -m 0755 "${TARGET_DIR}/release/mutara-tuner-helper" "${BUNDLE_ROOT}/mutara-tuner-helper"
 fi
-if [[ -f "${REPO_ROOT}/target/release/mutara-sysadmin-helper" ]]; then
-    install -m 0755 "${REPO_ROOT}/target/release/mutara-sysadmin-helper" "${BUNDLE_ROOT}/mutara-sysadmin-helper"
+if [[ -f "${TARGET_DIR}/release/mutara-sysadmin-helper" ]]; then
+    install -m 0755 "${TARGET_DIR}/release/mutara-sysadmin-helper" "${BUNDLE_ROOT}/mutara-sysadmin-helper"
 fi
 if [[ -f "${REPO_ROOT}/packaging/polkit/org.mutara.SystemTuner.policy" ]]; then
     install -m 0644 "${REPO_ROOT}/packaging/polkit/org.mutara.SystemTuner.policy" "${BUNDLE_ROOT}/packaging/polkit/org.mutara.SystemTuner.policy"

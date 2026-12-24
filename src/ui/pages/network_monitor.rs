@@ -212,7 +212,7 @@ impl NetworkMonitorPage {
         conn_top.append(&conn_title);
         conn_top.append(conn_badge.widget());
 
-        let conn_iface_lbl = gtk4::Label::new(Some("—"));
+        let conn_iface_lbl = gtk4::Label::new(Some("-"));
         conn_iface_lbl.add_css_class("headline-md");
         conn_iface_lbl.set_hexpand(true);
         conn_iface_lbl.set_halign(gtk4::Align::Fill);
@@ -247,7 +247,7 @@ impl NetworkMonitorPage {
         rx_rate_lbl.add_css_class("tone-primary");
         rx_rate_lbl.set_halign(gtk4::Align::Start);
 
-        let rx_sub_lbl = gtk4::Label::new(Some("Peak — • Total —"));
+        let rx_sub_lbl = gtk4::Label::new(Some("Peak - • Total -"));
         rx_sub_lbl.add_css_class("mono-xs-muted");
         rx_sub_lbl.add_css_class("tabular-nums");
         rx_sub_lbl.set_hexpand(true);
@@ -276,7 +276,7 @@ impl NetworkMonitorPage {
         tx_rate_lbl.add_css_class("tone-success");
         tx_rate_lbl.set_halign(gtk4::Align::Start);
 
-        let tx_sub_lbl = gtk4::Label::new(Some("Peak — • Total —"));
+        let tx_sub_lbl = gtk4::Label::new(Some("Peak - • Total -"));
         tx_sub_lbl.add_css_class("mono-xs-muted");
         tx_sub_lbl.add_css_class("tabular-nums");
         tx_sub_lbl.set_hexpand(true);
@@ -679,7 +679,7 @@ fn append_detail_row(parent: &gtk4::Box, label: &str, with_border: bool) -> gtk4
     dt.set_size_request(112, -1);
     dt.set_xalign(0.0);
 
-    let dd = gtk4::Label::new(Some("—"));
+    let dd = gtk4::Label::new(Some("-"));
     dd.add_css_class("mono-xs-muted");
     dd.add_css_class("tabular-nums");
     dd.set_hexpand(true);
@@ -858,7 +858,7 @@ fn hydrate_single_iface_row(inner: &NetworkMonitorInner, row_box: &gtk4::Box, sl
         .unwrap_or_else(|| "No IP".to_string());
 
     let rate_text = match iface.throughput {
-        ThroughputState::Calibrating => "—".to_string(),
+        ThroughputState::Calibrating => "-".to_string(),
         ThroughputState::Active {
             rx_bytes_per_sec,
             tx_bytes_per_sec,
@@ -962,12 +962,12 @@ fn refresh_summary_chart_and_details(inner: &NetworkMonitorInner) {
     let Some(iface) = selected else {
         inner.conn_badge.set_state(BadgeTone::Muted, "None");
         set_text_if_changed(&inner.conn_iface_lbl, "No Interfaces");
-        set_text_if_changed(&inner.conn_layers_lbl, "—");
+        set_text_if_changed(&inner.conn_layers_lbl, "-");
         inner.conn_layers_lbl.set_tooltip_text(None);
-        set_text_if_changed(&inner.rx_rate_lbl, "—");
-        set_text_if_changed(&inner.rx_sub_lbl, "—");
-        set_text_if_changed(&inner.tx_rate_lbl, "—");
-        set_text_if_changed(&inner.tx_sub_lbl, "—");
+        set_text_if_changed(&inner.rx_rate_lbl, "-");
+        set_text_if_changed(&inner.rx_sub_lbl, "-");
+        set_text_if_changed(&inner.tx_rate_lbl, "-");
+        set_text_if_changed(&inner.tx_sub_lbl, "-");
         set_text_if_changed(&inner.chart_title_lbl, "Traffic History");
         set_text_if_changed(&inner.chart_scale_lbl, "Scale: 64 KB/s");
         {
@@ -989,7 +989,7 @@ fn refresh_summary_chart_and_details(inner: &NetworkMonitorInner) {
             &inner.details.dns_val,
             &inner.details.counters_val,
         ] {
-            set_text_if_changed(lbl, "—");
+            set_text_if_changed(lbl, "-");
             lbl.set_tooltip_text(None);
         }
         return;
@@ -1074,7 +1074,7 @@ fn refresh_summary_chart_and_details(inner: &NetworkMonitorInner) {
         .max(MIN_CHART_SCALE_BPS);
     set_text_if_changed(
         &inner.chart_title_lbl,
-        &format!("Traffic History — {}", iface.name),
+        &format!("Traffic History - {}", iface.name),
     );
     set_text_if_changed(
         &inner.chart_scale_lbl,
@@ -1091,7 +1091,7 @@ fn refresh_summary_chart_and_details(inner: &NetworkMonitorInner) {
     // Right Details Inspector
     set_text_if_changed(
         &inner.details.title_lbl,
-        &format!("Interface Details — {}", iface.name),
+        &format!("Interface Details - {}", iface.name),
     );
     let drv_str = match &iface.driver {
         Some(d) => format!(
@@ -1360,7 +1360,7 @@ fn wire_iface_factory(factory: &gtk4::SignalListItemFactory, weak: Weak<NetworkM
         right.append(&ip_lbl);
         right.append(&rate_lbl);
 
-        let state_badge = StatusBadge::new(BadgeTone::Muted, false, "—");
+        let state_badge = StatusBadge::new(BadgeTone::Muted, false, "-");
 
         row.append(&left);
         row.append(&right);

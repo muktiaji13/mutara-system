@@ -374,7 +374,7 @@ impl SystemTunerPage {
                 self.state.borrow_mut().pending_plan = Some(plan);
                 self.select_tab("profiles");
                 self.set_feedback(&format!(
-                    "Prepared dry-run plan {id} — review preview below."
+                    "Prepared dry-run plan {id} - review preview below."
                 ));
             }
             TunerWorkerEvent::PlanReady(Err(err)) => {
@@ -878,7 +878,7 @@ impl SystemTunerPage {
             let col = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
             col.set_hexpand(true);
             let title = gtk4::Label::new(Some(&format!(
-                "{} — source: {} ({})",
+                "{} - source: {} ({})",
                 tx.tx_id,
                 tx.source_label,
                 tx.state.as_str()

@@ -306,7 +306,7 @@ fn rollback_detects_concurrent_external_modifications_and_refuses_to_clobber_the
     let rb = rollback_transaction(&paths, &tx.tx_id, true).expect("rollback runs conflict-safely");
     assert_eq!(rb.status, RollbackStatus::PartialConflictBlocked);
 
-    // User's external edit (35) MUST remain intact — NOT overwritten with 60!
+    // User's external edit (35) MUST remain intact - NOT overwritten with 60!
     assert_eq!(
         fs::read_to_string(base.join("proc/sys/vm/swappiness"))
             .unwrap()

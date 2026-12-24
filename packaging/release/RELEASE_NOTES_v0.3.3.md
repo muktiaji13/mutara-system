@@ -10,11 +10,11 @@ Native GTK4 + Rust system management, hardware-aware tuning, and on-demand modul
 
 ## Release Assets & Verification
 
-- `mutara-control-center_0.3.3_amd64.deb` — Native Debian/Ubuntu package
-- `mutara-control-center-linux-amd64.tar.gz` — Portable `x86_64` bundle (`mutara-control-center`, `mutara-tuner`, `mutara-tuner-helper`, `mutara-sysadmin-helper`, Polkit policies, icons, launcher)
-- `install.sh` — Standalone SHA-256 verified installer
-- `INSTALL.md` — End-user installation and verification guide
-- `SHA256SUMS` — SHA-256 checksums for all release assets
+- `mutara-control-center_0.3.3_amd64.deb` - Native Debian/Ubuntu package
+- `mutara-control-center-linux-amd64.tar.gz` - Portable `x86_64` bundle (`mutara-control-center`, `mutara-tuner`, `mutara-tuner-helper`, `mutara-sysadmin-helper`, Polkit policies, icons, launcher)
+- `install.sh` - Standalone SHA-256 verified installer
+- `INSTALL.md` - End-user installation and verification guide
+- `SHA256SUMS` - SHA-256 checksums for all release assets
 
 Verify checksums after downloading:
 

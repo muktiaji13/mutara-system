@@ -322,7 +322,7 @@ pub fn load_plan(paths: &TunerPaths, plan_id: &str) -> Result<TuningPlan, TunerE
 
 pub fn format_plan(plan: &TuningPlan) -> String {
     let mut out = String::with_capacity(768);
-    out.push_str("=== Mutara System Tuner — Tuning Plan Preview (Dry-Run) ===\n");
+    out.push_str("=== Mutara System Tuner - Tuning Plan Preview (Dry-Run) ===\n");
     out.push_str(&format!("Plan ID        : {}\n", plan.plan_id));
     out.push_str(&format!("Source         : {}\n", plan.source_label));
     out.push_str(&format!("Requires Root  : {}\n", plan.requires_root));

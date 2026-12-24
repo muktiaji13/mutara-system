@@ -91,6 +91,10 @@ impl StatusBadge {
         &self.root
     }
 
+    pub fn label_text(&self) -> String {
+        self.label.text().to_string()
+    }
+
     pub fn set_state(&self, tone: BadgeTone, text: &str) {
         if self.current_tone.get() != tone {
             for cls in ALL_BADGE_CLASSES {

@@ -362,6 +362,7 @@ pub enum SysAdminCommand {
     AptRefresh,
     AptUpgrade,
     InstallPack(PackId),
+    InstallThemeMacosGlass,
 }
 
 pub fn parse_sysadmin_args<I, S>(args: I) -> Result<SysAdminCommand, String>
@@ -403,6 +404,10 @@ where
             }
             Ok(SysAdminCommand::InstallPack(pack))
         }
+        [cmd, theme_str] if cmd == "install-theme" => match theme_str.trim() {
+            "macos-glass" => Ok(SysAdminCommand::InstallThemeMacosGlass),
+            _ => Err(format!("Unknown or disallowed theme pack '{theme_str}'")),
+        },
         _ => Err("Invalid mutara-sysadmin-helper arguments".to_string()),
     }
 }
@@ -976,5 +981,53 @@ pub fn execute_sysadmin_command(
                 pack.slug()
             )),
         },
+        SysAdminCommand::InstallThemeMacosGlass => {
+            let install_args = [
+                "install",
+                "-y",
+                "--no-install-recommends",
+                "plank",
+                "-o",
+                "Dpkg::Options::=--force-confdef",
+                "-o",
+                "Dpkg::Options::=--force-confold",
+            ];
+            let (first_code, first_out) = runner.run("apt-get", &install_args, &apt_env)?;
+            let out = if first_code == 0 {
+                first_out
+            } else {
+                run_checked(
+                    runner,
+                    "apt-get",
+                    &["update", "-o", "Acquire::ForceIPv4=true"],
+                    &apt_env,
+                )?;
+                run_checked(runner, "apt-get", &install_args, &apt_env)?
+            };
+
+            runner.write_file(
+                Path::new("/etc/xdg/autostart/plank.desktop"),
+                b"[Desktop Entry]\nType=Application\nName=Plank\nExec=plank\nHidden=true\nNoDisplay=true\n",
+            )?;
+            runner.write_file(
+                Path::new("/etc/udev/rules.d/70-mutara-touchpad-gesture.rules"),
+                b"# MutaraOS 3-Finger Touchpad Gesture Device ACL (Touchpad nodes only, never keyboards)\nSUBSYSTEM==\"input\", KERNEL==\"event*\", ENV{ID_INPUT_TOUCHPAD}==\"1\", TAG+=\"uaccess\"\n",
+            )?;
+            if runner.file_exists(Path::new("/usr/bin/udevadm"))
+                || runner.file_exists(Path::new("/bin/udevadm"))
+            {
+                let _ = runner.run("udevadm", &["control", "--reload-rules"], &base_env);
+                let _ = runner.run(
+                    "udevadm",
+                    &["trigger", "--subsystem-match=input", "--action=change"],
+                    &base_env,
+                );
+            }
+            runner.write_file(
+                Path::new("/var/lib/mutara/themes/macos-glass.stamp"),
+                b"installed\n",
+            )?;
+            Ok(out)
+        }
     }
 }

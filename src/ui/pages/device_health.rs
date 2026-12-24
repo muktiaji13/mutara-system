@@ -693,7 +693,7 @@ fn build_subsystem_card<const N: usize>(
         dt.add_css_class("body-sm-muted");
         dt.set_halign(gtk4::Align::Start);
 
-        let dd = gtk4::Label::new(Some("—"));
+        let dd = gtk4::Label::new(Some("-"));
         dd.add_css_class(if is_mono { "mono-sm" } else { "body-md" });
         dd.add_css_class("tabular-nums");
         dd.set_halign(gtk4::Align::End);

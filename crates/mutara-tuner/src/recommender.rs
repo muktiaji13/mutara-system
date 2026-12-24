@@ -359,10 +359,10 @@ pub fn generate_recommendations(
 
 pub fn format_recommendation_report(r: &RecommendationReport) -> String {
     let mut out = String::with_capacity(1024);
-    out.push_str("=== Mutara System Tuner — Recommendations ===\n");
+    out.push_str("=== Mutara System Tuner - Recommendations ===\n");
     if r.recommendations.is_empty() {
         out.push_str(
-            "No configuration changes recommended — current system settings look healthy.\n",
+            "No configuration changes recommended - current system settings look healthy.\n",
         );
         return out;
     }

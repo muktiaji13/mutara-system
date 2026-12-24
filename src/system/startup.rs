@@ -1941,7 +1941,7 @@ fn collect_systemd_scope_entries(
             {
                 if is_protected_user_unit(&unit_name) {
                     ActionEligibility::ReadOnly {
-                        reason: "Protected core desktop session service — modification disabled for session safety.".to_string(),
+                        reason: "Protected core desktop session service - modification disabled for session safety.".to_string(),
                     }
                 } else if globally_wanted_user && config_state == StartupConfigState::Enabled {
                     ActionEligibility::ReadOnly {
@@ -2118,7 +2118,7 @@ fn collect_session_script_entries(paths: &StartupDiscoveryPaths) -> Vec<StartupE
                 path.display()
             ),
             eligibility: ActionEligibility::ReadOnly {
-                reason: "Informational shell startup script — use Inspect Source to review contents safely."
+                reason: "Informational shell startup script - use Inspect Source to review contents safely."
                     .to_string(),
             },
         });

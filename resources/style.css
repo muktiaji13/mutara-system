@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* Mutara Control Center v0.2.0 — Centralized Mutara Master Design System Stylesheet */
+/* Mutara Control Center v0.2.0 - Centralized Mutara Master Design System Stylesheet */
 /* Consumes @define-color variables from /usr/share/mutara/design-system/tokens.css */
 
 window.mutara-window {
@@ -1244,18 +1244,18 @@ button.br-row-remove-btn:disabled {
 
 /* Settings, System Tuner Tabs & Environment Profile Controls */
 .st-card {
-    padding: 12px 14px;
+    padding: 10px 14px;
 }
 
 .st-interval-row {
     border-bottom: 1px solid @border_subtle;
-    padding-top: 6px;
-    padding-bottom: 6px;
+    padding-top: 4px;
+    padding-bottom: 4px;
 }
 
 .st-interval-row-last {
-    padding-top: 6px;
-    padding-bottom: 4px;
+    padding-top: 4px;
+    padding-bottom: 2px;
 }
 
 .st-val-pill {
@@ -1333,4 +1333,22 @@ button.st-env-btn.active {
 
 .st-action-bar {
     padding: 8px 14px;
+}
+
+scrolledwindow.st-workspace-scroll,
+scrolledwindow.st-workspace-scroll > viewport {
+    background-color: transparent;
+    background-image: none;
+    border: none;
+}
+
+.st-desktop-row {
+    border-bottom: 1px solid @border_subtle;
+    padding-top: 5px;
+    padding-bottom: 5px;
+}
+
+.st-desktop-row-last {
+    padding-top: 5px;
+    padding-bottom: 2px;
 }

@@ -487,7 +487,7 @@ fn execute_request_blocking(
             let snap = collect_fast_software_snapshot();
             let ok = code == 0;
             let headline = if ok {
-                format!("Active OS mode: {} — {}", mode.label(), mode.summary())
+                format!("Active OS mode: {} - {}", mode.label(), mode.summary())
             } else if code == 126 || code == 127 {
                 format!(
                     "User-session '{}' mode applied (privileged service step skipped).",
@@ -521,7 +521,7 @@ fn execute_request_blocking(
                     "Bluetooth service stopped and radio powered off.".to_string()
                 }
             } else if code == 126 {
-                "Authentication dismissed — Bluetooth state unchanged.".to_string()
+                "Authentication dismissed - Bluetooth state unchanged.".to_string()
             } else {
                 format!("Bluetooth action '{arg}' returned exit {code}.")
             };
@@ -540,12 +540,12 @@ fn execute_request_blocking(
             let count = snap.upgradable.as_ref().map(|u| u.len()).unwrap_or(0);
             let headline = if code == 0 {
                 if count == 0 {
-                    "APT repositories refreshed — all packages are up to date.".to_string()
+                    "APT repositories refreshed - all packages are up to date.".to_string()
                 } else {
-                    format!("APT repositories refreshed — {count} update(s) ready to install.")
+                    format!("APT repositories refreshed - {count} update(s) ready to install.")
                 }
             } else if code == 126 {
-                "Authentication dismissed — showing cached APT package state.".to_string()
+                "Authentication dismissed - showing cached APT package state.".to_string()
             } else {
                 format!("APT repository refresh failed (exit {code}).")
             };
@@ -564,7 +564,7 @@ fn execute_request_blocking(
             let headline = if code == 0 {
                 "System package upgrade completed cleanly.".to_string()
             } else if code == 126 {
-                "Authentication dismissed — system upgrade cancelled.".to_string()
+                "Authentication dismissed - system upgrade cancelled.".to_string()
             } else {
                 format!("System package upgrade failed (exit {code}).")
             };
@@ -602,7 +602,7 @@ fn execute_request_blocking(
                 format!("Installed '{}' successfully.", pack.title())
             } else if code == 126 {
                 format!(
-                    "Authentication dismissed — '{}' was not installed.",
+                    "Authentication dismissed - '{}' was not installed.",
                     pack.title()
                 )
             } else {
@@ -673,7 +673,7 @@ fn execute_request_blocking(
                 run_external_command_streaming(&android_bin, &["install-apk", &apk_str], tx)
             } else {
                 let msg = format!(
-                    "mutara-android unavailable at {} — install Android Subsystem first.",
+                    "mutara-android unavailable at {} - install Android Subsystem first.",
                     sanitize_display_text(&android_bin)
                 );
                 emit_log_lines(tx, &msg);
@@ -726,7 +726,7 @@ fn execute_request_blocking(
                 }
             } else {
                 let msg = format!(
-                    "mutara-wine unavailable at {} — install WineHQ Stable first.",
+                    "mutara-wine unavailable at {} - install WineHQ Stable first.",
                     sanitize_display_text(&wine_bin)
                 );
                 emit_log_lines(tx, &msg);

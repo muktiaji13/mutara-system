@@ -396,7 +396,7 @@ impl DashboardPage {
         match &snap.network {
             NetworkState::Offline => {
                 self.network_card
-                    .set_network_display("Offline", MetricTagTone::Muted, "—", "—");
+                    .set_network_display("Offline", MetricTagTone::Muted, "-", "-");
             }
             NetworkState::Calibrating { interface } => {
                 self.network_card.set_network_display(

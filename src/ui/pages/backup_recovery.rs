@@ -1640,7 +1640,7 @@ fn build_summary_card(
     top.append(&lbl);
     top.append(&icon_image(icon, tone, 16));
 
-    let val = gtk4::Label::new(Some("—"));
+    let val = gtk4::Label::new(Some("-"));
     val.add_css_class("metric-value");
     val.add_css_class("tabular-nums");
     if let Some(c) = val_tone_cls {
@@ -1649,7 +1649,7 @@ fn build_summary_card(
     val.set_halign(gtk4::Align::Start);
     val.set_ellipsize(gtk4::pango::EllipsizeMode::End);
 
-    let sub = gtk4::Label::new(Some("—"));
+    let sub = gtk4::Label::new(Some("-"));
     sub.add_css_class("mono-xs-muted");
     sub.set_halign(gtk4::Align::Start);
     sub.set_ellipsize(gtk4::pango::EllipsizeMode::Middle);
@@ -1714,7 +1714,7 @@ fn make_detail_kv_row(key: &str) -> (gtk4::Box, gtk4::Label) {
     k.add_css_class("body-sm-muted");
     k.set_halign(gtk4::Align::Start);
 
-    let v = gtk4::Label::new(Some("—"));
+    let v = gtk4::Label::new(Some("-"));
     v.add_css_class("mono-xs-muted");
     v.add_css_class("tabular-nums");
     v.set_hexpand(true);
@@ -2082,7 +2082,7 @@ fn refresh_summary_cards(inner: &BackupRecoveryInner) {
     let st = inner.state.borrow();
     let rep = &st.selection_report;
 
-    // Card 1: Selected Sources (zero filesystem syscalls — reads cached `selection_report`)
+    // Card 1: Selected Sources (zero filesystem syscalls - reads cached `selection_report`)
     if st.source_items.is_empty() {
         set_label_if_changed(&inner.src_val_lbl, "No Sources");
         set_label_if_changed(&inner.src_sub_lbl, "Add files or folders to back up");
@@ -2221,7 +2221,7 @@ fn refresh_summary_cards(inner: &BackupRecoveryInner) {
         set_label_if_changed(
             &inner.bottom_summary_lbl,
             &format!(
-                "Last {}: {} — {}",
+                "Last {}: {} - {}",
                 last.kind.label(),
                 last.status.label(),
                 last.summary_message
@@ -2318,10 +2318,10 @@ fn refresh_tabs_and_lists(inner: &Rc<BackupRecoveryInner>) {
                         None => "Unknown",
                     };
                     let size_txt = match (ev.kind, ev.estimated_bytes, &ev.status) {
-                        (_, _, SourceValidationStatus::Invalid { .. }) => "—".to_string(),
+                        (_, _, SourceValidationStatus::Invalid { .. }) => "-".to_string(),
                         (Some(SelectedSourceKind::File), Some(b), _) => format_bytes_short(b),
                         (Some(SelectedSourceKind::Folder), _, _) => "On preview".to_string(),
-                        _ => "—".to_string(),
+                        _ => "-".to_string(),
                     };
                     let (badge_tone, badge_text, subtitle) = match &ev.status {
                         SourceValidationStatus::Valid => {
@@ -2451,7 +2451,7 @@ fn refresh_tabs_and_lists(inner: &Rc<BackupRecoveryInner>) {
                     }
                     let (tone, badge_txt) = integrity_visuals(snap.integrity);
                     RenderedSnapshotRow {
-                        title: format!("{}  —  {}", snap.source_name, snap.snapshot_id),
+                        title: format!("{}  -  {}", snap.source_name, snap.snapshot_id),
                         subtitle: format!(
                             "From {} • {}",
                             snap.source_display,
@@ -2532,7 +2532,7 @@ fn refresh_tabs_and_lists(inner: &Rc<BackupRecoveryInner>) {
                 let (tone, badge_txt, _) = op_status_visuals(rec.status);
                 let next = RenderedHistoryRow {
                     title: format!(
-                        "[{}] {} — {}",
+                        "[{}] {} - {}",
                         rec.timestamp_hms,
                         rec.kind.label(),
                         rec.snapshot_id
@@ -2631,11 +2631,11 @@ fn refresh_inspector_and_sensitivity(inner: &BackupRecoveryInner) {
             &insp.sub_lbl,
             "Select a backup snapshot on the left to inspect its SHA-256 manifest, verify payload integrity, or preview a non-destructive restore.",
         );
-        set_label_if_changed(&insp.bundle_val, "—");
-        set_label_if_changed(&insp.scope_val, "—");
-        set_label_if_changed(&insp.consistency_val, "—");
-        set_label_if_changed(&insp.excluded_val, "—");
-        set_label_if_changed(&insp.seal_val, "—");
+        set_label_if_changed(&insp.bundle_val, "-");
+        set_label_if_changed(&insp.scope_val, "-");
+        set_label_if_changed(&insp.consistency_val, "-");
+        set_label_if_changed(&insp.excluded_val, "-");
+        set_label_if_changed(&insp.seal_val, "-");
         if !st.latest_diagnostics.is_empty() {
             set_label_if_changed(&insp.notes_lbl, &st.latest_diagnostics.join("\n"));
         } else {
@@ -3099,7 +3099,7 @@ fn show_backup_preview_modal(
         sample_report.push_str("  (Zero excluded symlinks, special files, or mounts)\n");
     } else {
         for item in &preview.excluded_preview {
-            sample_report.push_str(&format!("  {} — {}\n", item.rel_display, item.note));
+            sample_report.push_str(&format!("  {} - {}\n", item.rel_display, item.note));
         }
     }
 
@@ -3318,7 +3318,7 @@ fn show_restore_preview_modal(
         let mut c_txt = String::from("=== DETECTED CONFLICTS IN TARGET (NEVER OVERWRITTEN) ===\n");
         for c in &preview.conflict_preview {
             c_txt.push_str(&format!(
-                "  {:>9}  {} — {}\n",
+                "  {:>9}  {} - {}\n",
                 format_bytes_short(c.bytes),
                 c.rel_display,
                 c.reason
@@ -3495,7 +3495,7 @@ fn show_diagnostics_modal(inner: &BackupRecoveryInner) -> gtk4::Window {
         .and_downcast::<gtk4::Window>();
 
     let modal = gtk4::Window::builder()
-        .title("Backup & Recovery — Operation Diagnostics & Session Log")
+        .title("Backup & Recovery - Operation Diagnostics & Session Log")
         .modal(true)
         .destroy_with_parent(true)
         .default_width(660)
@@ -3513,7 +3513,7 @@ fn show_diagnostics_modal(inner: &BackupRecoveryInner) -> gtk4::Window {
         let st = inner.state.borrow();
         let mut out = String::with_capacity(2048);
         out.push_str(&format!(
-            "Current Status: {} — {}\n\n",
+            "Current Status: {} - {}\n\n",
             st.status_badge_txt, st.status_detail_txt
         ));
 
@@ -3533,7 +3533,7 @@ fn show_diagnostics_modal(inner: &BackupRecoveryInner) -> gtk4::Window {
         } else {
             for rec in &st.history {
                 out.push_str(&format!(
-                    "[{}] {} — {} ({})\n  Target: {}\n  Succeeded: {} • Skipped: {} • Failed: {} • Bytes: {} • {} ms\n  Summary: {}\n",
+                    "[{}] {} - {} ({})\n  Target: {}\n  Succeeded: {} • Skipped: {} • Failed: {} • Bytes: {} • {} ms\n  Summary: {}\n",
                     rec.timestamp_hms,
                     rec.kind.label(),
                     rec.status.label(),

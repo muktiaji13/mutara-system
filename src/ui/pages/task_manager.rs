@@ -153,7 +153,7 @@ impl TaskManagerPage {
         top_mem_pill.add_css_class("tm-top-mem-pill");
         top_mem_pill.set_valign(gtk4::Align::Center);
         top_mem_pill.set_hexpand(true);
-        let top_mem_lbl = gtk4::Label::new(Some("Top RAM: —"));
+        let top_mem_lbl = gtk4::Label::new(Some("Top RAM: -"));
         top_mem_lbl.add_css_class("mono-xs-muted");
         top_mem_lbl.add_css_class("tabular-nums");
         top_mem_lbl.set_halign(gtk4::Align::Start);
@@ -339,7 +339,7 @@ impl TaskManagerPage {
         let cmd_box = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
         cmd_box.add_css_class("tm-cmd-box");
 
-        let insp_cmd_val = gtk4::Label::new(Some("—"));
+        let insp_cmd_val = gtk4::Label::new(Some("-"));
         insp_cmd_val.add_css_class("mono-xs-muted");
         insp_cmd_val.set_halign(gtk4::Align::Fill);
         insp_cmd_val.set_xalign(0.0);
@@ -775,8 +775,8 @@ impl TaskManagerInner {
             }
             None => {
                 self.top_mem_lbl.remove_css_class("tone-warning");
-                if self.top_mem_lbl.text().as_str() != "Top RAM: —" {
-                    self.top_mem_lbl.set_text("Top RAM: —");
+                if self.top_mem_lbl.text().as_str() != "Top RAM: -" {
+                    self.top_mem_lbl.set_text("Top RAM: -");
                 }
             }
         }
@@ -932,7 +932,7 @@ impl TaskManagerInner {
                 &self.insp_nice_val,
                 &self.insp_cmd_val,
             ] {
-                lbl.set_text("—");
+                lbl.set_text("-");
             }
             self.insp_cpu_bar.set_fraction(0.0);
             self.insp_mem_bar.set_fraction(0.0);
@@ -1535,7 +1535,7 @@ fn populate_row_widgets(
         p.cpu_tenths != cpu_tenths || p.cpu_calibrated != cpu_calibrated
     }) {
         if !cpu_calibrated {
-            widgets.cpu_lbl.set_text("—");
+            widgets.cpu_lbl.set_text("-");
         } else {
             widgets
                 .cpu_lbl
@@ -1671,7 +1671,7 @@ fn append_kv_row(parent: &gtk4::Box, key: &str) -> gtk4::Label {
     dt.add_css_class("body-sm-muted");
     dt.set_halign(gtk4::Align::Start);
 
-    let dd = gtk4::Label::new(Some("—"));
+    let dd = gtk4::Label::new(Some("-"));
     dd.add_css_class("mono-sm");
     dd.add_css_class("tabular-nums");
     dd.set_halign(gtk4::Align::End);

@@ -57,7 +57,7 @@ impl ProgressMetricCard {
         title_label.set_hexpand(true);
         header.append(&title_label);
 
-        let tag_label = gtk4::Label::new(Some("—"));
+        let tag_label = gtk4::Label::new(Some("-"));
         tag_label.add_css_class("mono-sm");
         tag_label.add_css_class("tabular-nums");
         tag_label.add_css_class("tone-muted");
@@ -68,7 +68,7 @@ impl ProgressMetricCard {
         mid.set_vexpand(true);
         mid.set_valign(gtk4::Align::Center);
 
-        let primary_label = gtk4::Label::new(Some("—"));
+        let primary_label = gtk4::Label::new(Some("-"));
         primary_label.add_css_class("headline-lg");
         primary_label.add_css_class("tabular-nums");
         primary_label.set_halign(gtk4::Align::Start);
@@ -171,7 +171,7 @@ impl DualRateMetricCard {
         dl_lbl.add_css_class("body-sm-muted");
         dl_lbl.set_halign(gtk4::Align::Start);
         dl_lbl.set_hexpand(true);
-        let rx_label = gtk4::Label::new(Some("—"));
+        let rx_label = gtk4::Label::new(Some("-"));
         rx_label.add_css_class("mono-md");
         rx_label.add_css_class("tabular-nums");
         rx_label.set_halign(gtk4::Align::End);
@@ -183,7 +183,7 @@ impl DualRateMetricCard {
         ul_lbl.add_css_class("body-sm-muted");
         ul_lbl.set_halign(gtk4::Align::Start);
         ul_lbl.set_hexpand(true);
-        let tx_label = gtk4::Label::new(Some("—"));
+        let tx_label = gtk4::Label::new(Some("-"));
         tx_label.add_css_class("mono-md-muted");
         tx_label.add_css_class("tabular-nums");
         tx_label.set_halign(gtk4::Align::End);

@@ -145,7 +145,7 @@ pub fn analyze_system(profile: &SystemProfile, window: &MetricsWindow) -> Analys
 
 pub fn format_analysis_report(r: &AnalysisReport) -> String {
     let mut out = String::with_capacity(1024);
-    out.push_str("=== Mutara System Tuner — Performance Analysis Report ===\n");
+    out.push_str("=== Mutara System Tuner - Performance Analysis Report ===\n");
     out.push_str(&format!(
         "Classification : {} ({})\n",
         r.primary_class.label(),

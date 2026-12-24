@@ -16,8 +16,8 @@ env:
 
 jobs:
   build-and-verify:
-    name: Verify, Test & Package (Ubuntu 24.04 amd64)
-    runs-on: ubuntu-24.04
+    name: Verify, Test & Package (Ubuntu 22.04 Jammy amd64)
+    runs-on: ubuntu-22.04
     permissions:
       contents: read
     steps:
@@ -35,7 +35,7 @@ jobs:
           fi
           echo "APP_VERSION=${CARGO_VER}" >> "${GITHUB_ENV}"
 
-      - name: Install Ubuntu 24.04 build, GTK4, packaging, D-Bus, and Xvfb dependencies
+      - name: Install Ubuntu 22.04 build, GTK4, packaging, D-Bus, and Xvfb dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -52,7 +52,7 @@ jobs:
             dpkg-dev \
             xvfb \
             xauth \
-            dbus-daemon \
+            dbus \
             dbus-x11 \
             x11-utils \
             python3-pil
@@ -111,7 +111,7 @@ jobs:
             --out-dir target/release-assets \
             --binary target/release/mutara-control-center
 
-      - name: Validate .deb metadata, checksums, and real Ubuntu 24.04 apt install
+      - name: Validate .deb metadata, checksums, and real Ubuntu 22.04 apt install
         run: |
           DEB_FILE="target/release-assets/mutara-control-center_${APP_VERSION}_amd64.deb"
           TAR_FILE="target/release-assets/mutara-control-center-linux-amd64.tar.gz"
@@ -153,7 +153,7 @@ jobs:
   publish-release:
     name: Publish GitHub Release
     needs: build-and-verify
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     permissions:
       contents: write
     steps:

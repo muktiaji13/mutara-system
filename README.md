@@ -1,10 +1,10 @@
-# Mutara System — Control Center, System Tuner & SysAdmin Suite (`org.mutara.ControlCenter`)
+# Mutara System - Control Center, System Tuner & SysAdmin Suite (`org.mutara.ControlCenter`)
 
-**Mutara System** (`v0.3.3`) adalah suite manajemen sistem native **GTK 4 + Rust** yang dirancang **khusus untuk MutaraOS** oleh **Mukti**. Repositori ini berisi tiga komponen inti sistem MutaraOS dalam satu workspace Cargo:
+**Mutara System** (`v0.4.1`) adalah suite manajemen sistem native **GTK 4 + Rust** yang dirancang **khusus untuk MutaraOS** oleh **Mukti**. Repositori ini berisi tiga komponen inti sistem MutaraOS dalam satu workspace Cargo:
 
-1. **`mutara-control-center`** (`org.mutara.ControlCenter`) — Aplikasi GUI pusat kontrol desktop MutaraOS (10 modul inti + Settings).
-2. **`mutara-tuner` & `mutara-tuner-helper`** (`crates/mutara-tuner`) — Engine CLI & Polkit helper untuk inspeksi bottleneck hardware (`/proc`, `/sys`, PSI, ZRAM) dan tuning kernel/memori transaksional dengan rollback aman.
-3. **`mutara-sysadmin-helper`** (`crates/mutara-tuner`) — Helper Polkit *static-whitelist* (`org.mutara.SysAdmin.policy`) untuk pergantian **OS Environment Mode**, **On-Demand Bluetooth**, **APT System Updater**, **Modular Developer Toolchains**, **Kali-Sec Packs**, runtime aplikasi **Android (`.apk`)**, dan runtime **Windows (`.exe`)**.
+1. **`mutara-control-center`** (`org.mutara.ControlCenter`) - Aplikasi GUI pusat kontrol desktop MutaraOS (10 modul inti + Settings).
+2. **`mutara-tuner` & `mutara-tuner-helper`** (`crates/mutara-tuner`) - Engine CLI & Polkit helper untuk inspeksi bottleneck hardware (`/proc`, `/sys`, PSI, ZRAM) dan tuning kernel/memori transaksional dengan rollback aman.
+3. **`mutara-sysadmin-helper`** (`crates/mutara-tuner`) - Helper Polkit *static-whitelist* (`org.mutara.SysAdmin.policy`) untuk pergantian **OS Environment Mode**, **On-Demand Bluetooth**, **APT System Updater**, **Modular Developer Toolchains**, **Kali-Sec Packs**, runtime aplikasi **Android (`.apk`)**, dan runtime **Windows (`.exe`)**.
 
 Dirancang khusus untuk laptop hemat daya maupun desktop standar (seperti Intel Celeron N4020 dual-core 4-8 GB RAM dengan grafis terintegrasi), seluruh suite ini berjalan **tanpa daemon latar belakang permanen (`0 MB` idle overhead saat ditutup)** dan **tanpa polling pada halaman yang tidak aktif**.
 
@@ -13,9 +13,9 @@ Dirancang khusus untuk laptop hemat daya maupun desktop standar (seperti Intel C
 ## Khusus MutaraOS & Arsitektur CSS Design System
 
 > [!IMPORTANT]
-> **SUITE INI DIRANCANG KHUSUS UNTUK EKOSISTEM MUTARA OS (`MutaraOS 0.3.0 LTS Slate` berbasis Ubuntu 22.04 Jammy HWE).**
+> **SUITE INI DIRANCANG KHUSUS UNTUK EKOSISTEM MUTARA OS (`MutaraOS 0.4.0+ LTS Slate` berbasis Ubuntu 22.04 Jammy HWE).**
 >
-> - **Arsitektur Tampilan & CSS (`tokens.css` + Embedded Fallback):** Secara default, `mutara-control-center` memuat token warna terpusat MutaraOS langsung dari `/usr/share/mutara/design-system/tokens.css` (atau path override `$MUTARA_TOKENS_CSS`). Sebagai pengaman, binary Rust juga menyertakan *compile-time fallback* (`FALLBACK_MUTARA_TOKENS_CSS` di `src/ui/mod.rs`), stylesheet `resources/style.css`, serta 17 ikon vektor SVG yang ter-embed langsung di binary — sehingga tampilan **Mutara Slate Dark** tidak akan rusak meskipun file CSS eksternal belum terpasang.
+> - **Arsitektur Tampilan & CSS (`tokens.css` + Embedded Fallback):** Secara default, `mutara-control-center` memuat token warna terpusat MutaraOS langsung dari `/usr/share/mutara/design-system/tokens.css` (atau path override `$MUTARA_TOKENS_CSS`). Sebagai pengaman, binary Rust juga menyertakan *compile-time fallback* (`FALLBACK_MUTARA_TOKENS_CSS` di `src/ui/mod.rs`), stylesheet `resources/style.css`, serta 17 ikon vektor SVG yang ter-embed langsung di binary - sehingga tampilan **Mutara Slate Dark** tidak akan rusak meskipun file CSS eksternal belum terpasang.
 > - **Ketergantungan Fitur Sistem MutaraOS:** Walaupun tab pemantauan user-space (`Dashboard`, `Device Health`, `Task Manager`, `Storage Analyzer`, `Network Monitor`, `Startup Manager`, `System Care`, `Backup & Recovery`) membaca `/proc` dan `/sys` standar Linux, fitur kontrol OS di **Software & Updates** (**OS Modes** `Daily` / `Developer` / `Security` / `RAM Saver`, **Never-Auto-On Bluetooth**, **1-Click Toolchains**, **Kali-Sec Packs**, dan **Waydroid + Weston/Cage X11 Bridge**) terintegrasi langsung dengan Polkit policy dan script sistem bawaan **MutaraOS** (`/usr/local/bin/mutara-profile`, `mutara-bluetooth`, `mutara-android`).
 
 ---
@@ -64,7 +64,7 @@ Atau bangun paket `.deb` native untuk MutaraOS:
 
 ```bash
 ./scripts/build-deb.sh
-sudo apt install -y ./target/debian/mutara-control-center_0.3.3_amd64.deb
+sudo apt install -y ./target/debian/mutara-control-center_0.4.1_amd64.deb
 ```
 
 ### 2. Menjalankan Aplikasi & CLI
@@ -97,7 +97,7 @@ sudo ./scripts/uninstall.sh
 - **Startup Manager:** Audit dan override non-destruktif XDG autostart (`.desktop`), inspeksi unit & timer `systemd --user`, serta audit `crontab` dan profil shell dengan penyensoran kredensial otomatis.
 - **System Care:** Pemindaian diagnostik *read-only* dan pembersihan aman berbasis *opt-in* untuk Trash (`files` + `info`), thumbnail cache, file lama di `/tmp`, cache browser/aplikasi, serta cache developer dengan proteksi proses aktif & open file descriptor.
 - **Backup & Recovery:** Backup selektif multi-sumber (file, folder, atau campuran) dengan deteksi duplikat/overlap, layout arsip `payload/` bebas tabrakan nama, streaming `64 KiB`, manifest bersegel SHA-256 (`manifest.v1.mutara`), verifikasi integritas mandiri, dan pemulihan non-destruktif (`SkipExisting`, `RestoreOnlyMissing`, `RestoreIntoNewDirectory`).
-- **System Tuner:** Integrasi GUI penuh untuk `mutara-tuner` — profil tuning tervalidasi hardware (`Balanced`, `Low Memory`, `Power Saving`, `Performance`), transaksi backup/verifikasi/rollback atomik lewat `mutara-tuner-helper`, dan benchmark sebelum/sesudah tanpa daemon background.
+- **System Tuner:** Integrasi GUI penuh untuk `mutara-tuner` - profil tuning tervalidasi hardware (`Balanced`, `Low Memory`, `Power Saving`, `Performance`), transaksi backup/verifikasi/rollback atomik lewat `mutara-tuner-helper`, dan benchmark sebelum/sesudah tanpa daemon background.
 - **Software & Updates (Khusus MutaraOS `v0.3.0+`):**
   - **OS Environment Modes:** Pergantian instan antara `Daily`, `Developer`, `Security`, dan `RAM Saver` (mematikan compositing XFWM4, menghentikan container/service non-esensial, memblokir radio Bluetooth, dan membersihkan pagecache bersih).
   - **Never-Auto-On Bluetooth:** Kontrol on-demand `bluetooth.service` + `rfkill` yang tidak pernah menyala otomatis saat boot.
@@ -106,7 +106,7 @@ sudo ./scripts/uninstall.sh
   - **Kali-Sec Packs:** Paket security assessment modular dari repositori Ubuntu Jammy (`Network & Recon Core`, `Web & Endpoint Fuzzing`, `Packet & Credential Audit`) yang terisolasi penuh dari toolchain developer.
   - **Android (`.apk`) Subsystem:** Instalasi on-demand **Waydroid + Weston/Cage X11 Kiosk Bridge**, kontrol Start/Stop container (`0 MB` RAM saat berhenti), serta installer file `.apk` langsung dengan sinkronisasi Whisker Menu.
   - **Windows (`.exe`) Subsystem:** Instalasi on-demand **WineHQ Official Stable** (64-bit & 32-bit, DEB822 Jammy), launcher langsung `.exe` (`WINEDEBUG=-all`, `0 MB` idle RAM saat ditutup), konfigurasi `winecfg`, dan penghentian instan seluruh proses Wine (`wineserver -k` + otomatis saat **RAM Saver**).
-- **Settings:** Pengaturan interval refresh per halaman (`Dashboard`, `Device Health`, `Task Manager`, `Network Monitor`), pemilihan mode tema (`System Default`, `Dark (Mutara Slate)`, `Light`), dan penyimpanan atomik `O_NOFOLLOW` di `~/.config/mutara-control-center/settings.conf`.
+- **Settings & OTA Desktop Appearance (`v0.4.1`):** Pengaturan interval refresh per halaman (`Dashboard`, `Device Health`, `Task Manager`, `Network Monitor`), pengalih instan **Desktop Appearance & Multitasking** (`Solid Slate` vs `Frosted Glass`, `Alt + Tab Compact/Live Preview`, `3-Finger Touchpad Swipe`, `Mutara Top Bar` vs `macOS Top + Dock`), sinkronisasi OTA tema notifikasi **Frosted Glass (`xfce4-notifyd` RGBA + `picom` `dual_kawase`)** tanpa perlu re-install ISO OS, dan penyimpanan atomik `O_NOFOLLOW` di `~/.config/mutara-control-center/settings.conf` serta `~/.config/mutara/desktop-ui.conf`.
 
 ---
 

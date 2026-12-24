@@ -1169,7 +1169,7 @@ fn parse_desktop_name_and_hidden(raw: &str) -> (Option<String>, bool) {
 
 pub fn format_system_profile(p: &SystemProfile) -> String {
     let mut out = String::with_capacity(1024);
-    out.push_str("=== Mutara System Tuner — System Inspection Report ===\n");
+    out.push_str("=== Mutara System Tuner - System Inspection Report ===\n");
     out.push_str(&format!(
         "OS / Kernel   : {} (Linux {}, {})\n",
         p.os.pretty_name, p.os.kernel_release, p.os.architecture

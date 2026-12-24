@@ -310,7 +310,7 @@ impl StartupManagerPage {
         insp_name_lbl.set_xalign(0.0);
         insp_name_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
 
-        let insp_badge = StatusBadge::new(BadgeTone::Muted, true, "—");
+        let insp_badge = StatusBadge::new(BadgeTone::Muted, true, "-");
         insp_top.append(&insp_name_lbl);
         insp_top.append(insp_badge.widget());
 
@@ -343,7 +343,7 @@ impl StartupManagerPage {
 
         let why_box = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
         why_box.add_css_class("sm-cmd-box");
-        let reason_lbl = gtk4::Label::new(Some("—"));
+        let reason_lbl = gtk4::Label::new(Some("-"));
         reason_lbl.add_css_class("body-sm-muted");
         reason_lbl.set_hexpand(true);
         reason_lbl.set_halign(gtk4::Align::Fill);
@@ -363,7 +363,7 @@ impl StartupManagerPage {
 
         let cmd_box = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
         cmd_box.add_css_class("sm-cmd-box");
-        let cmd_lbl = gtk4::Label::new(Some("—"));
+        let cmd_lbl = gtk4::Label::new(Some("-"));
         cmd_lbl.add_css_class("mono-xs-muted");
         cmd_lbl.set_hexpand(true);
         cmd_lbl.set_halign(gtk4::Align::Fill);
@@ -715,7 +715,7 @@ fn build_summary_card(
     top.append(&lbl);
     top.append(&icon_image(icon, tone, 16));
 
-    let val = gtk4::Label::new(Some("—"));
+    let val = gtk4::Label::new(Some("-"));
     val.add_css_class("headline-lg");
     val.add_css_class("tabular-nums");
     if let Some(cls) = value_tone_class {
@@ -723,7 +723,7 @@ fn build_summary_card(
     }
     val.set_halign(gtk4::Align::Start);
 
-    let sub = gtk4::Label::new(Some("—"));
+    let sub = gtk4::Label::new(Some("-"));
     sub.add_css_class("mono-xs-muted");
     sub.set_hexpand(true);
     sub.set_halign(gtk4::Align::Fill);
@@ -782,7 +782,7 @@ fn append_inspector_row(parent: &gtk4::Box, label: &str, with_border: bool) -> g
     dt.set_halign(gtk4::Align::Start);
     dt.set_xalign(0.0);
 
-    let dd = gtk4::Label::new(Some("—"));
+    let dd = gtk4::Label::new(Some("-"));
     dd.add_css_class("mono-xs-muted");
     dd.add_css_class("tabular-nums");
     dd.set_hexpand(true);
@@ -1041,7 +1041,7 @@ fn hydrate_single_row(inner: &StartupManagerInner, row_box: &gtk4::Box, slot: us
         .command_display
         .as_deref()
         .or(entry.description.as_deref())
-        .unwrap_or("—")
+        .unwrap_or("-")
         .to_string();
 
     let scope_tag = if entry.overridden_system_path.is_some() {
@@ -1130,7 +1130,7 @@ fn refresh_inspector(inner: &StartupManagerInner) {
             &inner.inspector.desc_lbl,
             "Select an application or service to inspect its configuration and runtime state.",
         );
-        inner.inspector.state_badge.set_state(BadgeTone::Muted, "—");
+        inner.inspector.state_badge.set_state(BadgeTone::Muted, "-");
         for lbl in [
             &inner.inspector.mech_val,
             &inner.inspector.scope_val,
@@ -1141,7 +1141,7 @@ fn refresh_inspector(inner: &StartupManagerInner) {
             &inner.inspector.reason_lbl,
             &inner.inspector.cmd_lbl,
         ] {
-            set_text_if_changed(lbl, "—");
+            set_text_if_changed(lbl, "-");
             lbl.set_tooltip_text(None);
         }
         inner.inspector.toggle_btn.set_sensitive(false);
@@ -1418,7 +1418,7 @@ fn show_source_preview_modal(inner: &StartupManagerInner, entry: &StartupEntry) 
         .and_downcast::<gtk4::Window>();
 
     let modal = gtk4::Window::builder()
-        .title(format!("Source Configuration — {}", entry.name))
+        .title(format!("Source Configuration - {}", entry.name))
         .modal(true)
         .destroy_with_parent(true)
         .default_width(680)
@@ -1537,7 +1537,7 @@ fn wire_list_factory(factory: &gtk4::SignalListItemFactory, weak: Weak<StartupMa
         runtime_lbl.set_xalign(1.0);
         runtime_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
 
-        let state_badge = StatusBadge::new(BadgeTone::Muted, false, "—");
+        let state_badge = StatusBadge::new(BadgeTone::Muted, false, "-");
         state_badge.widget().set_size_request(78, -1);
 
         row.append(&left);

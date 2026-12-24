@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Mukti
 //
-// Mutara Control Center v0.3.0 — Unified Software & Updates Module:
+// Mutara Control Center v0.3.0 - Unified Software & Updates Module:
 // Real OS Environment Modes, Never-Auto-On Bluetooth Toggle, On-Demand APT Updater,
 // and Strictly Separated Developer Toolchains, Kali-Sec Packs & Waydroid Android (.apk) Tabs.
 
@@ -247,7 +247,7 @@ impl SoftwareUpdatesPage {
         // Tab B: Developer Toolchains (strictly DevRust, DevNode, DevPython, DevFlutter, DevAgy)
         let dev_tab = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
         let dev_note = gtk4::Label::new(Some(
-            "Independent developer toolchains — installing a language never installs security or Android packages.",
+            "Independent developer toolchains - installing a language never installs security or Android packages.",
         ));
         dev_note.add_css_class("mono-xs-muted");
         dev_note.set_halign(gtk4::Align::Start);
@@ -491,7 +491,7 @@ impl SoftwareUpdatesPage {
                 apt_generation: 0,
                 apt_scan_in_flight: false,
                 job_in_flight: false,
-                headline: "Ready — click Scan Cached or Check Updates.".to_string(),
+                headline: "Ready - click Scan Cached or Check Updates.".to_string(),
                 log_lines: VecDeque::new(),
             }),
         });
@@ -1121,6 +1121,7 @@ fn apply_completion(inner: &Rc<SoftwareUpdatesInner>, done: SoftwareActionComple
         rebuild_apt_rows(inner);
     }
     sync_ui(inner);
+    let _ = crate::ui::theme::reload_desktop_glass_css();
 
     if done.delayed_fast_refresh {
         let wk = Rc::downgrade(inner);

@@ -1,0 +1,303 @@
+/* Auto-generated from Mutara Design System tokens.json v0.4.0 */
+@define-color bg_primary #0B0F19;
+@define-color bg_surface #111827;
+@define-color bg_elevated #182235;
+@define-color bg_hover #1E293B;
+@define-color bg_active #243247;
+
+@define-color glass_panel alpha(@bg_primary, 0.9);
+@define-color glass_floating alpha(@bg_surface, 0.94);
+
+@define-color accent_primary #2563EB;
+@define-color accent_primary_hover #3B82F6;
+@define-color accent_primary_active #1D4ED8;
+@define-color accent_subtle alpha(@accent_primary, 0.18);
+@define-color accent_secondary #06B6D4;
+
+@define-color fg_primary #F1F5F9;
+@define-color fg_secondary #94A3B8;
+@define-color fg_disabled #64748B;
+@define-color fg_on_accent #F8FAFC;
+
+@define-color border_subtle #1E293B;
+@define-color border_control #334155;
+@define-color border_focus #3B82F6;
+@define-color border_glass alpha(@fg_secondary, 0.16);
+
+@define-color danger_color #DC2626;
+@define-color danger_hover #EF4444;
+@define-color success_color #10B981;
+@define-color warning_color #D97706;
+
+/* Standard GTK named color exports for 3rd-party GTK apps */
+@define-color theme_bg_color @bg_primary;
+@define-color theme_fg_color @fg_primary;
+@define-color theme_base_color @bg_surface;
+@define-color theme_text_color @fg_primary;
+@define-color theme_selected_bg_color @accent_primary;
+@define-color theme_selected_fg_color @fg_on_accent;
+@define-color insensitive_bg_color @bg_surface;
+@define-color insensitive_fg_color @fg_disabled;
+@define-color borders @border_subtle;
+
+window,
+.background,
+window.bx-files-window,
+window.mutara-files-window {
+  background-color: @bg_primary;
+  color: @fg_primary;
+}
+
+headerbar,
+.bx-headerbar,
+.mutara-toolbar {
+  background-image: none;
+  background-color: @bg_surface;
+  color: @fg_primary;
+  border-bottom: 1px solid @border_subtle;
+  min-height: 40px;
+  padding: 4px 8px;
+  box-shadow: none;
+}
+
+button {
+  background-image: none;
+  background-color: @bg_elevated;
+  color: @fg_primary;
+  border: 1px solid @border_control;
+  border-radius: 6px;
+  min-height: 30px;
+  min-width: 30px;
+  padding: 0 12px;
+  font-weight: 500;
+  box-shadow: none;
+}
+
+button:hover {
+  background-color: @bg_hover;
+  border-color: @fg_secondary;
+}
+
+button:active,
+button:checked {
+  background-color: @bg_active;
+  border-color: @accent_primary_hover;
+}
+
+button:focus-visible {
+  outline: 2px solid @border_focus;
+  outline-offset: 1px;
+}
+
+button:disabled {
+  opacity: 0.45;
+}
+
+button.suggested-action {
+  background-color: @accent_primary;
+  color: @fg_on_accent;
+  border-color: @accent_primary_hover;
+}
+
+button.suggested-action:hover {
+  background-color: @accent_primary_hover;
+}
+
+button.destructive-action {
+  background-color: @danger_color;
+  color: @fg_on_accent;
+  border-color: @danger_hover;
+}
+
+button.flat {
+  background-color: transparent;
+  border-color: transparent;
+  color: @fg_secondary;
+}
+
+button.flat:hover {
+  background-color: @bg_hover;
+  color: @fg_primary;
+}
+
+button.mutara-flat-close {
+  background-image: none;
+  background-color: transparent;
+  border: 1px solid transparent;
+  box-shadow: none;
+  outline: none;
+  min-width: 22px;
+  min-height: 22px;
+  padding: 2px;
+  border-radius: 6px;
+  color: @fg_secondary;
+}
+
+button.mutara-flat-close:hover {
+  background-color: @bg_hover;
+  border-color: transparent;
+  box-shadow: none;
+  color: @fg_primary;
+}
+
+button.mutara-flat-close:active {
+  background-color: @bg_active;
+  border-color: transparent;
+  box-shadow: none;
+  color: @fg_primary;
+}
+
+button.mutara-flat-close:focus,
+button.mutara-flat-close:focus-visible {
+  border-color: transparent;
+  box-shadow: none;
+  outline: none;
+}
+
+entry,
+searchentry,
+.bx-path-entry,
+.mutara-search-entry {
+  background-image: none;
+  background-color: @bg_primary;
+  color: @fg_primary;
+  border: 1px solid @border_control;
+  border-radius: 6px;
+  min-height: 30px;
+  padding: 0 10px;
+  box-shadow: none;
+}
+
+entry > image.right,
+searchentry > image.right {
+  border-radius: 4px;
+  padding: 2px;
+  color: @fg_secondary;
+}
+
+entry > image.right:hover,
+searchentry > image.right:hover {
+  background-color: @bg_hover;
+  color: @fg_primary;
+}
+
+entry:focus-within,
+searchentry:focus-within {
+  border-color: @border_focus;
+}
+
+.bx-sidebar,
+.mutara-sidebar {
+  background-color: @bg_surface;
+  border-right: 1px solid @border_subtle;
+  padding: 8px 6px;
+}
+
+.bx-sidebar-row {
+  background-color: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  min-height: 30px;
+  padding: 0 10px;
+  color: @fg_primary;
+}
+
+.bx-sidebar-row:hover {
+  background-color: @bg_hover;
+}
+
+.bx-sidebar-row-active {
+  background-color: @accent_subtle;
+  border-color: @accent_primary_hover;
+  color: @fg_primary;
+}
+
+.bx-tabbar,
+.mutara-subbar {
+  background-color: @bg_surface;
+  border-bottom: 1px solid @border_subtle;
+  min-height: 36px;
+  padding: 4px 8px;
+}
+
+.bx-tab {
+  background-color: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  min-height: 26px;
+  padding: 0 10px;
+  color: @fg_secondary;
+}
+
+.bx-tab-active {
+  background-color: @bg_elevated;
+  border-color: @border_control;
+  color: @fg_primary;
+}
+
+.bx-icon-card,
+.mutara-grid-tile {
+  background-color: transparent;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: 8px 6px;
+}
+
+gridview > child {
+  margin: 4px;
+  padding: 0;
+  border-radius: 10px;
+  border: 1px solid transparent;
+}
+
+gridview > child:hover {
+  background-color: @bg_hover;
+  border-color: @border_subtle;
+}
+
+gridview > child:selected,
+listview > row:selected,
+columnview > listview > row:selected {
+  background-color: @accent_subtle;
+  border-radius: 10px;
+  border-color: @accent_primary_hover;
+  outline: none;
+}
+
+.mutara-icon-frame {
+  min-width: 64px;
+  min-height: 64px;
+}
+
+.bx-inspector,
+.mutara-inspector {
+  background-color: @bg_surface;
+  border-left: 1px solid @border_subtle;
+  padding: 12px 16px;
+}
+
+.bx-statusbar,
+.mutara-statusbar {
+  background-color: @bg_surface;
+  border-top: 1px solid @border_subtle;
+  min-height: 28px;
+  padding: 2px 10px;
+  color: @fg_secondary;
+  font-size: 12px;
+}
+
+button.mutara-zoom-btn {
+  min-height: 20px;
+  min-width: 20px;
+  padding: 0;
+  border-radius: 4px;
+}
+
+popover > contents {
+  background-color: @glass_floating;
+  color: @fg_primary;
+  border: 1px solid @border_glass;
+  border-radius: 10px;
+  padding: 6px;
+  box-shadow: none;
+}

@@ -617,7 +617,7 @@ fn upsert_sysctl_dropin_key(
         }
     } else {
         lines.push(
-            "# Managed by Mutara System Tuner — Entry-level safe sysctl configuration".to_string(),
+            "# Managed by Mutara System Tuner - Entry-level safe sysctl configuration".to_string(),
         );
     }
 

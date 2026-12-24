@@ -411,7 +411,7 @@ pub fn load_benchmark_snapshot(path: &Path) -> Result<BenchmarkSnapshot, TunerEr
 
 pub fn format_benchmark_snapshot(s: &BenchmarkSnapshot) -> String {
     format!(
-        "=== Mutara System Tuner — Benchmark Snapshot ===\n\
+        "=== Mutara System Tuner - Benchmark Snapshot ===\n\
          Duration        : {} ms\n\
          Conditions      : governor={}, swappiness={}, power_source={}, profile={}\n\
          CPU Busy / Load : {:.1}% | loadavg_1m={:.2}\n\
@@ -456,7 +456,7 @@ pub fn snapshot_to_json(s: &BenchmarkSnapshot) -> String {
 
 pub fn format_benchmark_comparison(c: &BenchmarkComparison) -> String {
     let mut out = String::with_capacity(1280);
-    out.push_str("=== Mutara System Tuner — Before/After Benchmark Comparison ===\n");
+    out.push_str("=== Mutara System Tuner - Before/After Benchmark Comparison ===\n");
     out.push_str(&format!(
         "Baseline Config  ({} ms): {}\n",
         c.baseline_duration_ms, c.baseline_config_summary

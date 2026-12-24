@@ -1,0 +1,50 @@
+/* MutaraOS Optional Frosted Glass Overlay (GTK4 Native Shells) */
+window.mutara-window,
+window.mutara-appcenter-window {
+  background-color: transparent;
+}
+
+.mutara-sidebar {
+  background-color: rgba(17, 24, 39, 0.64);
+  border-right: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.mc-sidebar {
+  background-color: rgba(11, 15, 25, 0.64);
+  border-right: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.mc-topbar {
+  background-color: rgba(17, 24, 39, 0.68);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.mutara-canvas {
+  background-color: rgba(11, 15, 25, 0.78);
+}
+
+.mc-workspace {
+  background-color: rgba(17, 24, 39, 0.78);
+}
+
+.surface-card,
+.surface-panel,
+.st-card,
+.st-action-bar {
+  background-color: rgba(17, 24, 39, 0.72);
+  border-color: rgba(148, 163, 184, 0.22);
+}
+
+.mc-card,
+.mc-modal-card {
+  background-color: rgba(24, 34, 53, 0.72);
+  border-color: rgba(148, 163, 184, 0.22);
+}
+
+popover.background > contents,
+window.dialog,
+dialog > box {
+  background-color: rgba(17, 24, 39, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 10px;
+}

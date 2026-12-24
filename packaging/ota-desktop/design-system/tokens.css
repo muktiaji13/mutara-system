@@ -1,0 +1,41 @@
+/* Auto-generated from Mutara Design System tokens.json v0.4.0 */
+@define-color bg_primary #0B0F19;
+@define-color bg_surface #111827;
+@define-color bg_elevated #182235;
+@define-color bg_hover #1E293B;
+@define-color bg_active #243247;
+
+@define-color glass_panel alpha(@bg_primary, 0.9);
+@define-color glass_floating alpha(@bg_surface, 0.94);
+
+@define-color accent_primary #2563EB;
+@define-color accent_primary_hover #3B82F6;
+@define-color accent_primary_active #1D4ED8;
+@define-color accent_subtle alpha(@accent_primary, 0.18);
+@define-color accent_secondary #06B6D4;
+
+@define-color fg_primary #F1F5F9;
+@define-color fg_secondary #94A3B8;
+@define-color fg_disabled #64748B;
+@define-color fg_on_accent #F8FAFC;
+
+@define-color border_subtle #1E293B;
+@define-color border_control #334155;
+@define-color border_focus #3B82F6;
+@define-color border_glass alpha(@fg_secondary, 0.16);
+
+@define-color danger_color #DC2626;
+@define-color danger_hover #EF4444;
+@define-color success_color #10B981;
+@define-color warning_color #D97706;
+
+/* Standard GTK named color exports for 3rd-party GTK apps */
+@define-color theme_bg_color @bg_primary;
+@define-color theme_fg_color @fg_primary;
+@define-color theme_base_color @bg_surface;
+@define-color theme_text_color @fg_primary;
+@define-color theme_selected_bg_color @accent_primary;
+@define-color theme_selected_fg_color @fg_on_accent;
+@define-color insensitive_bg_color @bg_surface;
+@define-color insensitive_fg_color @fg_disabled;
+@define-color borders @border_subtle;

@@ -196,7 +196,7 @@ impl StorageAnalyzerPage {
         ov_title_lbl.set_halign(gtk4::Align::Start);
         ov_title_row.append(&ov_title_lbl);
 
-        let ov_meta_lbl = gtk4::Label::new(Some("—"));
+        let ov_meta_lbl = gtk4::Label::new(Some("-"));
         ov_meta_lbl.add_css_class("mono-xs-muted");
         ov_meta_lbl.set_valign(gtk4::Align::Center);
         ov_title_row.append(&ov_meta_lbl);
@@ -378,7 +378,7 @@ impl StorageAnalyzerPage {
         dir_path_lbl.set_halign(gtk4::Align::Start);
         dir_path_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::Start);
 
-        let dir_stats_lbl = gtk4::Label::new(Some("—"));
+        let dir_stats_lbl = gtk4::Label::new(Some("-"));
         dir_stats_lbl.add_css_class("mono-xs-muted");
         dir_stats_lbl.add_css_class("tabular-nums");
         dir_stats_lbl.set_halign(gtk4::Align::End);
@@ -725,7 +725,7 @@ impl StorageAnalyzerPage {
         splice_positional_list(&self.inner.dir_string_list, 0);
         splice_positional_list(&self.inner.file_string_list, 0);
         self.inner.dir_path_lbl.set_text("No folder loaded");
-        self.inner.dir_stats_lbl.set_text("—");
+        self.inner.dir_stats_lbl.set_text("-");
         self.inner.parent_btn.set_sensitive(false);
         self.inner.dir_empty_lbl.set_text(
             "No directory scan loaded yet.\nSelect a volume or Home (~) and click Start Scan.",
@@ -1091,11 +1091,11 @@ fn sync_overview_and_target_widgets(inner: &StorageAnalyzerInner) {
         inner.tab_vol_btn.set_label(&short_mnt);
     } else {
         inner.ov_title_lbl.set_text("Storage Unavailable");
-        inner.ov_meta_lbl.set_text("—");
+        inner.ov_meta_lbl.set_text("-");
         inner
             .ov_sub_lbl
             .set_text("No mounted storage volumes could be inspected");
-        inner.ov_pct_lbl.set_text("—");
+        inner.ov_pct_lbl.set_text("-");
         inner.ov_bar.set_fraction(0.0);
     }
 
@@ -1133,7 +1133,7 @@ fn apply_progress(inner: &StorageAnalyzerInner, prog: &ScanProgress) {
         String::new()
     };
     inner.scan_detail_lbl.set_text(&format!(
-        "{} dirs • {} files • {}{} — {}",
+        "{} dirs • {} files • {}{} - {}",
         prog.dirs_scanned,
         prog.files_scanned,
         format_process_memory(prog.bytes_scanned),

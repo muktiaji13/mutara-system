@@ -142,7 +142,7 @@ impl SystemConnectivity {
         match self {
             Self::RoutedActive => "Routed Network Active",
             Self::LocalOnly => "Local Network Only",
-            Self::LinkOnlyNoIp => "Link Connected — No IP",
+            Self::LinkOnlyNoIp => "Link Connected - No IP",
             Self::Offline => "Offline / Loopback Only",
         }
     }

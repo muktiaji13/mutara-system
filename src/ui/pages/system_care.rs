@@ -335,7 +335,7 @@ impl SystemCarePage {
 
         let why_box = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
         why_box.add_css_class("sm-cmd-box");
-        let reason_lbl = gtk4::Label::new(Some("—"));
+        let reason_lbl = gtk4::Label::new(Some("-"));
         reason_lbl.add_css_class("body-sm-muted");
         reason_lbl.set_hexpand(true);
         reason_lbl.set_halign(gtk4::Align::Fill);
@@ -712,7 +712,7 @@ fn build_summary_card(
     top.append(&lbl);
     top.append(&icon_image(icon, tone, 16));
 
-    let val = gtk4::Label::new(Some("—"));
+    let val = gtk4::Label::new(Some("-"));
     val.add_css_class("headline-lg");
     val.add_css_class("tabular-nums");
     if let Some(cls) = value_tone_class {
@@ -757,7 +757,7 @@ fn build_category_row_slot(id: CareCategoryId) -> CategoryRowSlot {
     left.append(&title_lbl);
     left.append(&sub_lbl);
 
-    let measured_lbl = gtk4::Label::new(Some("—"));
+    let measured_lbl = gtk4::Label::new(Some("-"));
     measured_lbl.add_css_class("mono-xs-muted");
     measured_lbl.add_css_class("tabular-nums");
     measured_lbl.set_size_request(78, -1);
@@ -765,7 +765,7 @@ fn build_category_row_slot(id: CareCategoryId) -> CategoryRowSlot {
     measured_lbl.set_xalign(1.0);
     measured_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
 
-    let reclaim_lbl = gtk4::Label::new(Some("—"));
+    let reclaim_lbl = gtk4::Label::new(Some("-"));
     reclaim_lbl.add_css_class("mono-xs-muted");
     reclaim_lbl.add_css_class("tabular-nums");
     reclaim_lbl.set_size_request(82, -1);
@@ -809,7 +809,7 @@ fn append_inspector_row(parent: &gtk4::Box, label: &str, with_border: bool) -> g
     dt.set_halign(gtk4::Align::Start);
     dt.set_xalign(0.0);
 
-    let dd = gtk4::Label::new(Some("—"));
+    let dd = gtk4::Label::new(Some("-"));
     dd.add_css_class("mono-xs-muted");
     dd.add_css_class("tabular-nums");
     dd.set_hexpand(true);
@@ -1073,14 +1073,14 @@ fn refresh_all_ui(inner: &SystemCareInner) {
             (CategoryStatus::Unavailable, _) => "Unavailable".to_string(),
             (CategoryStatus::PermissionLimited, None) => "Perm Limited".to_string(),
             (_, Some(b)) => format_bytes_short(b),
-            (_, None) => "—".to_string(),
+            (_, None) => "-".to_string(),
         };
         let (reclaim_txt, reclaim_highlight) = match cat.status {
             CategoryStatus::Cleanable => (format_bytes_short(cat.reclaimable_bytes), true),
             CategoryStatus::CleanZero => ("0 B".to_string(), false),
             CategoryStatus::ReadOnlyPolicy => ("Read-only".to_string(), false),
-            CategoryStatus::PermissionLimited => ("—".to_string(), false),
-            CategoryStatus::Unavailable => ("—".to_string(), false),
+            CategoryStatus::PermissionLimited => ("-".to_string(), false),
+            CategoryStatus::Unavailable => ("-".to_string(), false),
         };
         let (badge_tone, badge_text) = category_badge_spec(cat.status);
         let next = RenderedCategoryRow {
@@ -1325,7 +1325,7 @@ fn show_preview_modal(inner: &SystemCareInner, cat: &CareCategoryReport) {
         .and_downcast::<gtk4::Window>();
 
     let modal = gtk4::Window::builder()
-        .title(format!("Preview Cleanup Scope — {}", cat.title))
+        .title(format!("Preview Cleanup Scope - {}", cat.title))
         .modal(true)
         .destroy_with_parent(true)
         .default_width(680)
@@ -1401,7 +1401,7 @@ fn show_cleanup_confirmation_modal(inner: &Rc<SystemCareInner>, cat: &CareCatego
         .and_downcast::<gtk4::Window>();
 
     let modal = gtk4::Window::builder()
-        .title(format!("Confirm Cleanup — {}", cat.title))
+        .title(format!("Confirm Cleanup - {}", cat.title))
         .modal(true)
         .destroy_with_parent(true)
         .resizable(false)
@@ -1525,7 +1525,7 @@ fn show_audit_log_modal(inner: &SystemCareInner) {
         .and_downcast::<gtk4::Window>();
 
     let modal = gtk4::Window::builder()
-        .title("System Care — Session Cleanup Audit Log")
+        .title("System Care - Session Cleanup Audit Log")
         .modal(true)
         .destroy_with_parent(true)
         .default_width(660)
@@ -1542,7 +1542,7 @@ fn show_audit_log_modal(inner: &SystemCareInner) {
     let mut log_txt = String::new();
     for rec in inner.state.borrow().audit_log.iter().rev() {
         log_txt.push_str(&format!(
-            "[{}] {} — {}\n  Removed: {} file(s), {} dir(s) ({})\n  Skipped: {} • Failed: {} • Verified Remaining: {}\n\n",
+            "[{}] {} - {}\n  Removed: {} file(s), {} dir(s) ({})\n  Skipped: {} • Failed: {} • Verified Remaining: {}\n\n",
             rec.timestamp_hms,
             rec.category.title(),
             rec.status.label(),

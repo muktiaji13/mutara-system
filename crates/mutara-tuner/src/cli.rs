@@ -231,7 +231,7 @@ fn dispatch_cli<W: Write>(
                 )
                 .map_err(|e| TunerError::Io(e.to_string()))?;
             } else {
-                writeln!(stdout, "=== Mutara System Tuner — Active Status ===")
+                writeln!(stdout, "=== Mutara System Tuner - Active Status ===")
                     .map_err(|e| TunerError::Io(e.to_string()))?;
                 writeln!(
                     stdout,
@@ -280,7 +280,7 @@ fn dispatch_cli<W: Write>(
                 writeln!(stdout, "No tuning transactions recorded.")
                     .map_err(|e| TunerError::Io(e.to_string()))?;
             } else {
-                writeln!(stdout, "=== Mutara System Tuner — Transaction History ===")
+                writeln!(stdout, "=== Mutara System Tuner - Transaction History ===")
                     .map_err(|e| TunerError::Io(e.to_string()))?;
                 for tx in &history {
                     writeln!(

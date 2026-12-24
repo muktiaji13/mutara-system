@@ -912,7 +912,7 @@ impl CmdlineState {
         match self {
             Self::Available(s) => s.clone(),
             Self::EmptyKernelThread => {
-                "Unavailable (Kernel thread — no user-space command line)".to_string()
+                "Unavailable (Kernel thread - no user-space command line)".to_string()
             }
             Self::Empty => "Unavailable (No command-line arguments exposed)".to_string(),
             Self::Restricted => "Restricted (Permission denied)".to_string(),
@@ -1018,7 +1018,7 @@ impl TerminateDenyReason {
                 "Protected desktop/system session daemon cannot be terminated."
             }
             Self::NotOwnedByCurrentUser => {
-                "Owned by another user — only processes owned by your account can be ended."
+                "Owned by another user - only processes owned by your account can be ended."
             }
         }
     }

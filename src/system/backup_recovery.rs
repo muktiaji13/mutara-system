@@ -4006,7 +4006,7 @@ fn summarize_multi_sources_for_manifest(
     env: &BackupEnvConfig,
 ) -> (String, String) {
     let Some(first) = confirmed_sources.first() else {
-        return ("Selection".to_string(), "—".to_string());
+        return ("Selection".to_string(), "-".to_string());
     };
     let first_raw_name = first
         .canonical_path
@@ -9731,7 +9731,7 @@ impl BackupRecoveryWorker {
                     snapshot_id: outcome
                         .snapshot_id
                         .clone()
-                        .unwrap_or_else(|| "—".to_string()),
+                        .unwrap_or_else(|| "-".to_string()),
                     target_display: env.abbreviate_path(&dest_parent),
                     items_succeeded: if outcome.files_copied == 0 && outcome.dirs_copied > 0 {
                         outcome.dirs_copied
@@ -9854,7 +9854,7 @@ impl BackupRecoveryWorker {
                     snapshot_id: outcome
                         .snapshot_id
                         .clone()
-                        .unwrap_or_else(|| "—".to_string()),
+                        .unwrap_or_else(|| "-".to_string()),
                     target_display: env.abbreviate_path(&dest_parent),
                     items_succeeded,
                     items_skipped: outcome.exclusions.total(),
@@ -9963,7 +9963,7 @@ impl BackupRecoveryWorker {
                     snapshot_id: outcome
                         .snapshot_id
                         .clone()
-                        .unwrap_or_else(|| "—".to_string()),
+                        .unwrap_or_else(|| "-".to_string()),
                     target_display: env.abbreviate_path(&dest_parent),
                     items_succeeded,
                     items_skipped: outcome.exclusions.total(),
@@ -11674,7 +11674,7 @@ mod tests {
         );
 
         // C3: Pre-commit `syncfs` failure during `execute_restore` must unlink all staged `.tmp` files
-        // BEFORE renaming to final names — leaving ZERO 0-byte/partial final files and ZERO `.tmp` files!
+        // BEFORE renaming to final names - leaving ZERO 0-byte/partial final files and ZERO `.tmp` files!
         let syncfs_fail_target = home.join("SyncfsFailTarget");
         std::fs::create_dir_all(&syncfs_fail_target).unwrap();
         let mut syncfs_fail_env = env.clone();

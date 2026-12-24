@@ -176,7 +176,7 @@ build_remapped_release() {
     local home_dir="${HOME:-/nonexistent}"
     local cargo_home="${CARGO_HOME:-${home_dir}/.cargo}"
     local rustup_home="${RUSTUP_HOME:-${home_dir}/.rustup}"
-    RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=${home_dir}=~ --remap-path-prefix=${cargo_home}=~/.cargo --remap-path-prefix=${rustup_home}=~/.rustup --remap-path-prefix=${REPO_ROOT}=." \
+    RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=/mnt/hdd${home_dir}=~ --remap-path-prefix=${home_dir}=~ --remap-path-prefix=${cargo_home}=~/.cargo --remap-path-prefix=${rustup_home}=~/.rustup --remap-path-prefix=${REPO_ROOT}=." \
         cargo build --manifest-path "${REPO_ROOT}/Cargo.toml" --workspace --release --locked
 }
 

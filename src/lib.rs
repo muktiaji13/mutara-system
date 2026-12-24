@@ -3,6 +3,7 @@
 
 pub mod app;
 pub mod config;
+pub mod config_desktop;
 pub mod system;
 pub mod ui;
 pub mod utils;

@@ -9,10 +9,15 @@ use crate::config::{
     ConfigLoadStatus, ThemePreference, APP_ID, APP_NAME, APP_VERSION, DEVELOPER, DEVELOPER_DOMAIN,
     MAX_POLL_INTERVAL_SECS, MIN_POLL_INTERVAL_SECS, SECURITY_CONTACT, SUPPORT_CONTACT,
 };
+use crate::config_desktop::{
+    active_profile_path, desktop_ui_config_path, is_macos_pack_installed, load_desktop_ui_config,
+    read_active_profile_name, resolve_effective_desktop_ui, save_desktop_ui_config_atomic,
+    trigger_apply_desktop_style_async, DesktopLayout, DesktopUiConfig, SwitcherMode, VisualStyle,
+};
 use crate::system::software_updates::read_persisted_os_mode;
 use crate::ui::components::page_header::PageHeader;
 use crate::ui::components::status_badge::{BadgeTone, StatusBadge};
-use crate::ui::theme::ResolvedTheme;
+use crate::ui::theme::{reload_desktop_glass_css, ResolvedTheme};
 use crate::utils::format::sanitize_display_text;
 use gtk4::prelude::*;
 use std::cell::{Cell, RefCell};
@@ -40,6 +45,9 @@ struct MutableSettingsState {
     startup_warnings: Vec<String>,
     resolved_theme: ResolvedTheme,
     env_status_txt: String,
+    desktop_cfg: DesktopUiConfig,
+    desktop_save_err: Option<String>,
+    macos_pack_installing: bool,
     status_tone: BadgeTone,
     status_badge_txt: String,
     status_msg_txt: String,
@@ -55,6 +63,17 @@ struct SettingsInner {
     nm_1s_btn: gtk4::Button,
     nm_2s_btn: gtk4::Button,
     nm_5s_btn: gtk4::Button,
+    desktop_badge: StatusBadge,
+    reset_desktop_btn: gtk4::Button,
+    style_solid_btn: gtk4::Button,
+    style_glass_btn: gtk4::Button,
+    sw_compact_btn: gtk4::Button,
+    sw_live_btn: gtk4::Button,
+    gest_on_btn: gtk4::Button,
+    gest_off_btn: gtk4::Button,
+    layout_top_btn: gtk4::Button,
+    layout_macos_btn: gtk4::Button,
+    desktop_note_lbl: gtk4::Label,
     theme_active_badge: StatusBadge,
     open_sw_btn: gtk4::Button,
     env_status_lbl: gtk4::Label,
@@ -87,9 +106,9 @@ impl SettingsPage {
         let (disk_saved, _) = disk_saved_config.sanitized();
         let (draft, _) = live_config.sanitized();
 
-        let root = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
-        root.set_margin_top(14);
-        root.set_margin_bottom(14);
+        let root = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+        root.set_margin_top(10);
+        root.set_margin_bottom(10);
         root.set_margin_start(24);
         root.set_margin_end(24);
         root.set_hexpand(true);
@@ -119,7 +138,7 @@ impl SettingsPage {
         workspace.set_vexpand(false);
 
         // Left Column: Live Monitoring Refresh Intervals
-        let left_card = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+        let left_card = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
         left_card.add_css_class("surface-card");
         left_card.add_css_class("st-card");
         left_card.set_hexpand(true);
@@ -176,9 +195,64 @@ impl SettingsPage {
         ev_note_box.append(&ev_note_lbl);
         left_card.append(&ev_note_box);
 
+        // Card L2: Desktop Appearance & Multitasking (Instant-apply -> ~/.config/mutara/desktop-ui.conf)
+        let desktop_card = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+        desktop_card.add_css_class("surface-card");
+        desktop_card.add_css_class("st-card");
+
+        let d_top = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        let d_hdr = gtk4::Label::new(Some("DESKTOP APPEARANCE & MULTITASKING"));
+        d_hdr.add_css_class("inspector-section-label");
+        d_hdr.set_hexpand(true);
+        d_hdr.set_halign(gtk4::Align::Start);
+        let desktop_badge = StatusBadge::new(BadgeTone::Info, true, "Solid Slate");
+        let reset_desktop_btn = gtk4::Button::with_label("Reset");
+        reset_desktop_btn.add_css_class("btn-secondary");
+        reset_desktop_btn.add_css_class("st-preset-btn");
+        d_top.append(&d_hdr);
+        d_top.append(&reset_desktop_btn);
+        d_top.append(desktop_badge.widget());
+        desktop_card.append(&d_top);
+
+        let (style_row, style_solid_btn, style_glass_btn) =
+            build_desktop_pair_row("Visual Style", "Solid Slate", "Frosted Glass", false);
+        let (sw_row, sw_compact_btn, sw_live_btn) = build_desktop_pair_row(
+            "Alt + Tab Switcher",
+            "Compact (Icons)",
+            "Live Preview",
+            false,
+        );
+        let (gest_row, gest_on_btn, gest_off_btn) =
+            build_desktop_pair_row("3-Finger Touchpad Swipe", "Enabled", "Disabled", false);
+        let (layout_row, layout_top_btn, layout_macos_btn) = build_desktop_pair_row(
+            "Panel & App Menu",
+            "Mutara Top Bar",
+            "macOS Top + Dock",
+            true,
+        );
+        desktop_card.append(&style_row);
+        desktop_card.append(&sw_row);
+        desktop_card.append(&gest_row);
+        desktop_card.append(&layout_row);
+
+        let desktop_note_lbl = gtk4::Label::new(Some(
+            "Instant-apply overlay (Super+Tab overview, Alt+Tab, 3-finger workspace gestures).",
+        ));
+        desktop_note_lbl.add_css_class("mono-xs-muted");
+        desktop_note_lbl.set_halign(gtk4::Align::Fill);
+        desktop_note_lbl.set_xalign(0.0);
+        desktop_note_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+        desktop_card.append(&desktop_note_lbl);
+
+        let left_col = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
+        left_col.set_hexpand(true);
+        left_col.set_valign(gtk4::Align::Start);
+        left_col.append(&left_card);
+        left_col.append(&desktop_card);
+
         // Right Column: Design System & OS Environment + Application Metadata
         let right_col = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
-        right_col.set_size_request(380, -1);
+        right_col.set_size_request(340, -1);
         right_col.set_hexpand(false);
         right_col.set_valign(gtk4::Align::Start);
 
@@ -192,13 +266,13 @@ impl SettingsPage {
         env_hdr.add_css_class("inspector-section-label");
         env_hdr.set_hexpand(true);
         env_hdr.set_halign(gtk4::Align::Start);
-        let theme_active_badge = StatusBadge::new(BadgeTone::Info, true, "Mutara Dark — Slate");
+        let theme_active_badge = StatusBadge::new(BadgeTone::Info, true, "Mutara Dark - Slate");
         env_top.append(&env_hdr);
         env_top.append(theme_active_badge.widget());
         env_card.append(&env_top);
 
         let token_desc =
-            gtk4::Label::new(Some("Theme: Mutara Dark (Slate) — Centralized tokens.css"));
+            gtk4::Label::new(Some("Theme: Mutara Dark (Slate) - Centralized tokens.css"));
         token_desc.add_css_class("mono-xs-muted");
         token_desc.set_halign(gtk4::Align::Start);
         token_desc.set_ellipsize(gtk4::pango::EllipsizeMode::End);
@@ -206,7 +280,7 @@ impl SettingsPage {
 
         let init_mode = read_persisted_os_mode();
         let init_env_status = format!(
-            "Active OS Mode: {} — {}",
+            "Active OS Mode: {} - {}",
             init_mode.label(),
             init_mode.summary()
         );
@@ -259,9 +333,18 @@ impl SettingsPage {
         about_card.append(&cfg_row);
         right_col.append(&about_card);
 
-        workspace.append(&left_card);
+        workspace.append(&left_col);
         workspace.append(&right_col);
-        root.append(&workspace);
+        let workspace_scroll = gtk4::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk4::PolicyType::Never)
+            .vscrollbar_policy(gtk4::PolicyType::Automatic)
+            .propagate_natural_height(false)
+            .vexpand(true)
+            .hexpand(true)
+            .child(&workspace)
+            .build();
+        workspace_scroll.add_css_class("st-workspace-scroll");
+        root.append(&workspace_scroll);
 
         // Bottom Action & Feedback Bar
         let action_bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
@@ -292,6 +375,8 @@ impl SettingsPage {
         action_bar.append(&discard_btn);
         action_bar.append(&save_btn);
         root.append(&action_bar);
+
+        let init_desktop_cfg = load_desktop_ui_config();
 
         let startup_warnings: Vec<String> = startup_report
             .warnings
@@ -333,6 +418,17 @@ impl SettingsPage {
             nm_1s_btn,
             nm_2s_btn,
             nm_5s_btn,
+            desktop_badge,
+            reset_desktop_btn,
+            style_solid_btn,
+            style_glass_btn,
+            sw_compact_btn,
+            sw_live_btn,
+            gest_on_btn,
+            gest_off_btn,
+            layout_top_btn,
+            layout_macos_btn,
+            desktop_note_lbl,
             theme_active_badge,
             open_sw_btn,
             env_status_lbl,
@@ -350,6 +446,9 @@ impl SettingsPage {
                 startup_warnings,
                 resolved_theme,
                 env_status_txt: init_env_status,
+                desktop_cfg: init_desktop_cfg,
+                desktop_save_err: None,
+                macos_pack_installing: false,
                 status_tone: init_tone,
                 status_badge_txt: init_badge,
                 status_msg_txt: init_msg,
@@ -360,6 +459,7 @@ impl SettingsPage {
 
         wire_settings_controls(&inner);
         refresh_settings_ui(&inner);
+        sync_desktop_ui_section(&inner);
 
         Self { root, inner }
     }
@@ -447,7 +547,7 @@ impl SettingsPage {
         }
         self.inner
             .theme_active_badge
-            .set_state(BadgeTone::Info, "Mutara Dark — Slate");
+            .set_state(BadgeTone::Info, "Mutara Dark - Slate");
     }
 
     pub fn set_dashboard_interval_for_test(&self, secs: u32) {
@@ -478,13 +578,55 @@ impl SettingsPage {
 
     pub fn refresh_active_mode_summary(&self) {
         let mode = read_persisted_os_mode();
-        let txt = format!("Active OS Mode: {} — {}", mode.label(), mode.summary());
-        self.inner.state.borrow_mut().env_status_txt = txt;
+        let txt = format!("Active OS Mode: {} - {}", mode.label(), mode.summary());
+        {
+            let mut st = self.inner.state.borrow_mut();
+            st.env_status_txt = txt;
+            st.desktop_cfg = load_desktop_ui_config();
+        }
+        let _ = reload_desktop_glass_css();
         refresh_settings_ui(&self.inner);
+        sync_desktop_ui_section(&self.inner);
     }
 
     pub fn environment_profile_status_for_test(&self) -> String {
         self.inner.state.borrow().env_status_txt.clone()
+    }
+
+    pub fn set_visual_style_instant_for_test(&self, style: VisualStyle) {
+        apply_desktop_ui_change(&self.inner, |cfg| cfg.visual_style = style);
+    }
+
+    pub fn set_switcher_mode_instant_for_test(&self, mode: SwitcherMode) {
+        apply_desktop_ui_change(&self.inner, |cfg| cfg.switcher_mode = mode);
+    }
+
+    pub fn set_touchpad_gestures_instant_for_test(&self, enabled: bool) {
+        apply_desktop_ui_change(&self.inner, |cfg| cfg.touchpad_gestures = enabled);
+    }
+
+    pub fn set_desktop_layout_instant_for_test(&self, layout: DesktopLayout) {
+        apply_desktop_ui_change(&self.inner, |cfg| cfg.desktop_layout = layout);
+    }
+
+    pub fn macos_layout_button_label_for_test(&self) -> String {
+        self.inner
+            .layout_macos_btn
+            .label()
+            .map(|s| s.to_string())
+            .unwrap_or_default()
+    }
+
+    pub fn trigger_macos_layout_or_download_for_test(&self) {
+        handle_macos_layout_or_download(&self.inner);
+    }
+
+    pub fn desktop_ui_badge_text_for_test(&self) -> String {
+        self.inner.desktop_badge.label_text()
+    }
+
+    pub fn reset_desktop_ui_instant_for_test(&self) {
+        reset_desktop_ui_action(&self.inner);
     }
 
     pub fn trigger_save_for_test(&self) {
@@ -506,7 +648,7 @@ fn mark_draft_changed(st: &mut MutableSettingsState) {
         st.status_tone = BadgeTone::Info;
         st.status_badge_txt = "Unsaved".to_string();
         st.status_msg_txt =
-            "Unsaved changes — click Save & Apply to apply intervals and persist to disk."
+            "Unsaved changes - click Save & Apply to apply intervals and persist to disk."
                 .to_string();
     } else if st.preserve_existing_on_next_save || !st.startup_warnings.is_empty() {
         st.status_tone = BadgeTone::Warning;
@@ -678,7 +820,7 @@ fn refresh_settings_ui(inner: &SettingsInner) {
             msg.push_str(&format!(" (+{} more)", warnings.len() - 2));
         }
         if preserve_bak {
-            msg.push_str(" — Saving preserves the previous file as settings.conf.bak.");
+            msg.push_str(" - Saving preserves the previous file as settings.conf.bak.");
         }
         inner.notice_lbl.set_text(&msg);
         inner.notice_box.set_visible(true);
@@ -694,7 +836,7 @@ fn refresh_settings_ui(inner: &SettingsInner) {
 
     inner
         .theme_active_badge
-        .set_state(BadgeTone::Info, "Mutara Dark — Slate");
+        .set_state(BadgeTone::Info, "Mutara Dark - Slate");
     inner.env_status_lbl.set_text(&env_txt);
     inner
         .env_status_lbl
@@ -763,6 +905,48 @@ fn wire_settings_controls(inner: &Rc<SettingsInner>) {
         inner.open_sw_btn.connect_clicked(move |_| {
             if let Some(rc) = wk.upgrade() {
                 (rc.callbacks.on_open_software_updates)();
+            }
+        });
+    }
+
+    wire_desktop_toggle_btn(inner, &inner.style_solid_btn, |cfg| {
+        cfg.visual_style = VisualStyle::Solid;
+    });
+    wire_desktop_toggle_btn(inner, &inner.style_glass_btn, |cfg| {
+        cfg.visual_style = VisualStyle::Glass;
+    });
+    wire_desktop_toggle_btn(inner, &inner.sw_compact_btn, |cfg| {
+        cfg.switcher_mode = SwitcherMode::Compact;
+    });
+    wire_desktop_toggle_btn(inner, &inner.sw_live_btn, |cfg| {
+        cfg.switcher_mode = SwitcherMode::LivePreview;
+    });
+    wire_desktop_toggle_btn(inner, &inner.gest_on_btn, |cfg| {
+        cfg.touchpad_gestures = true;
+    });
+    wire_desktop_toggle_btn(inner, &inner.gest_off_btn, |cfg| {
+        cfg.touchpad_gestures = false;
+    });
+    wire_desktop_toggle_btn(inner, &inner.layout_top_btn, |cfg| {
+        cfg.desktop_layout = DesktopLayout::MutaraTop;
+    });
+    {
+        let wk = Rc::downgrade(inner);
+        inner.layout_macos_btn.connect_clicked(move |_| {
+            if let Some(rc) = wk.upgrade() {
+                if !rc.syncing.get() {
+                    handle_macos_layout_or_download(&rc);
+                }
+            }
+        });
+    }
+    {
+        let wk = Rc::downgrade(inner);
+        inner.reset_desktop_btn.connect_clicked(move |_| {
+            if let Some(rc) = wk.upgrade() {
+                if !rc.syncing.get() {
+                    reset_desktop_ui_action(&rc);
+                }
             }
         });
     }
@@ -963,4 +1147,296 @@ fn make_kv_row(key: &str, value: &str, is_path: bool) -> (gtk4::Box, gtk4::Label
     row.append(&k);
     row.append(&v);
     (row, v)
+}
+
+fn wire_desktop_toggle_btn<F>(inner: &Rc<SettingsInner>, btn: &gtk4::Button, mutator: F)
+where
+    F: Fn(&mut DesktopUiConfig) + 'static,
+{
+    let wk = Rc::downgrade(inner);
+    btn.connect_clicked(move |_| {
+        if let Some(rc) = wk.upgrade() {
+            if !rc.syncing.get() {
+                apply_desktop_ui_change(&rc, &mutator);
+            }
+        }
+    });
+}
+
+fn apply_desktop_ui_change<F>(inner: &SettingsInner, mutator: F)
+where
+    F: FnOnce(&mut DesktopUiConfig),
+{
+    let (cfg, save_res) = {
+        let mut st = inner.state.borrow_mut();
+        mutator(&mut st.desktop_cfg);
+        let snap = st.desktop_cfg.clone();
+        let res = save_desktop_ui_config_atomic(&desktop_ui_config_path(), &snap);
+        st.desktop_save_err = res.as_ref().err().cloned();
+        (snap, res)
+    };
+    let _ = cfg;
+    if save_res.is_ok() {
+        let _ = reload_desktop_glass_css();
+        trigger_apply_desktop_style_async(None);
+    }
+    sync_desktop_ui_section(inner);
+}
+
+fn reset_desktop_ui_action(inner: &SettingsInner) {
+    apply_desktop_ui_change(inner, |cfg| {
+        *cfg = DesktopUiConfig::default();
+    });
+}
+
+fn run_install_macos_theme_pack_blocking() -> Result<(), String> {
+    use std::process::Command;
+
+    const HELPER_PATH: &str = "/usr/libexec/mutara-sysadmin-helper";
+    let mut cmd = if let Ok(ov) = std::env::var("MUTARA_SYSADMIN_HELPER_BIN") {
+        let t = ov.trim();
+        if !t.is_empty() {
+            let mut c = Command::new(t);
+            c.args(["install-theme", "macos-glass"]);
+            c
+        } else {
+            let mut c = Command::new("pkexec");
+            c.args([HELPER_PATH, "install-theme", "macos-glass"]);
+            c
+        }
+    } else if unsafe { libc::geteuid() } == 0 {
+        let mut c = Command::new(HELPER_PATH);
+        c.args(["install-theme", "macos-glass"]);
+        c
+    } else if std::fs::read_to_string("/proc/cmdline")
+        .map(|s| s.contains("boot=casper"))
+        .unwrap_or(false)
+    {
+        let mut c = Command::new("sudo");
+        c.args(["-n", HELPER_PATH, "install-theme", "macos-glass"]);
+        c
+    } else {
+        let mut c = Command::new("pkexec");
+        c.args([HELPER_PATH, "install-theme", "macos-glass"]);
+        c
+    };
+
+    let out = cmd
+        .output()
+        .map_err(|e| format!("Failed starting theme pack installer: {e}"))?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let tail = stderr
+            .lines()
+            .rev()
+            .find(|l| !l.trim().is_empty())
+            .unwrap_or("Theme pack installation cancelled or failed.");
+        Err(tail.trim().to_string())
+    }
+}
+
+fn handle_macos_layout_or_download(inner: &Rc<SettingsInner>) {
+    if inner.state.borrow().macos_pack_installing {
+        return;
+    }
+    if is_macos_pack_installed() {
+        apply_desktop_ui_change(inner, |cfg| {
+            cfg.desktop_layout = DesktopLayout::MacosDock;
+        });
+        return;
+    }
+
+    {
+        let mut st = inner.state.borrow_mut();
+        st.macos_pack_installing = true;
+        st.desktop_save_err = None;
+    }
+    sync_desktop_ui_section(inner);
+
+    let (tx, rx) = std::sync::mpsc::channel::<Result<(), String>>();
+    let _ = std::thread::Builder::new()
+        .name("mutara-macos-pack".to_string())
+        .spawn(move || {
+            let _ = tx.send(run_install_macos_theme_pack_blocking());
+        });
+
+    let wk = Rc::downgrade(inner);
+    gtk4::glib::timeout_add_local(std::time::Duration::from_millis(25), move || {
+        let Some(rc) = wk.upgrade() else {
+            return gtk4::glib::ControlFlow::Break;
+        };
+        match rx.try_recv() {
+            Ok(Ok(())) => {
+                rc.state.borrow_mut().macos_pack_installing = false;
+                apply_desktop_ui_change(&rc, |cfg| {
+                    cfg.desktop_layout = DesktopLayout::MacosDock;
+                });
+                gtk4::glib::ControlFlow::Break
+            }
+            Ok(Err(err_msg)) => {
+                {
+                    let mut st = rc.state.borrow_mut();
+                    st.macos_pack_installing = false;
+                    st.desktop_save_err = Some(err_msg);
+                }
+                sync_desktop_ui_section(&rc);
+                gtk4::glib::ControlFlow::Break
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => gtk4::glib::ControlFlow::Continue,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                {
+                    let mut st = rc.state.borrow_mut();
+                    st.macos_pack_installing = false;
+                    st.desktop_save_err =
+                        Some("Theme pack installer exited unexpectedly.".to_string());
+                }
+                sync_desktop_ui_section(&rc);
+                gtk4::glib::ControlFlow::Break
+            }
+        }
+    });
+}
+
+fn sync_desktop_ui_section(inner: &SettingsInner) {
+    let (raw_cfg, save_err, pack_installing) = {
+        let st = inner.state.borrow();
+        (
+            st.desktop_cfg.clone(),
+            st.desktop_save_err.clone(),
+            st.macos_pack_installing,
+        )
+    };
+    let pack_installed = is_macos_pack_installed();
+    let prof = read_active_profile_name(&active_profile_path());
+    let eff = resolve_effective_desktop_ui(&raw_cfg, &prof);
+
+    inner.syncing.set(true);
+    set_active_cls(
+        &inner.style_solid_btn,
+        raw_cfg.visual_style == VisualStyle::Solid,
+    );
+    set_active_cls(
+        &inner.style_glass_btn,
+        raw_cfg.visual_style == VisualStyle::Glass,
+    );
+    set_active_cls(
+        &inner.sw_compact_btn,
+        raw_cfg.switcher_mode == SwitcherMode::Compact,
+    );
+    set_active_cls(
+        &inner.sw_live_btn,
+        raw_cfg.switcher_mode == SwitcherMode::LivePreview,
+    );
+    set_active_cls(&inner.gest_on_btn, raw_cfg.touchpad_gestures);
+    set_active_cls(&inner.gest_off_btn, !raw_cfg.touchpad_gestures);
+    set_active_cls(
+        &inner.layout_top_btn,
+        eff.desktop_layout == DesktopLayout::MutaraTop,
+    );
+    set_active_cls(
+        &inner.layout_macos_btn,
+        pack_installed && eff.desktop_layout == DesktopLayout::MacosDock,
+    );
+
+    if pack_installing {
+        inner.layout_macos_btn.set_label("Installing...");
+    } else if pack_installed {
+        inner.layout_macos_btn.set_label("macOS Top + Dock");
+    } else {
+        inner.layout_macos_btn.set_label("Download macOS Pack");
+    }
+
+    inner.style_solid_btn.set_sensitive(true);
+    inner.style_glass_btn.set_sensitive(true);
+    inner.sw_compact_btn.set_sensitive(true);
+    inner.sw_live_btn.set_sensitive(true);
+    inner.layout_top_btn.set_sensitive(!pack_installing);
+    inner.layout_macos_btn.set_sensitive(!pack_installing);
+    inner
+        .reset_desktop_btn
+        .set_sensitive(!pack_installing && raw_cfg != DesktopUiConfig::default());
+    inner.syncing.set(false);
+
+    if pack_installing {
+        inner
+            .desktop_badge
+            .set_state(BadgeTone::Info, "Downloading Pack");
+        inner
+            .desktop_note_lbl
+            .set_text("Downloading macOS Top + Dock theme pack (Plank + Mutara Launchpad)...");
+    } else if let Some(err_txt) = save_err {
+        inner
+            .desktop_badge
+            .set_state(BadgeTone::Warning, "Save Error");
+        inner
+            .desktop_note_lbl
+            .set_text(&sanitize_display_text(&err_txt));
+    } else if eff.ram_saver_active {
+        inner
+            .desktop_badge
+            .set_state(BadgeTone::Warning, "Solid (RAM Saver)");
+        inner.desktop_note_lbl.set_text(
+            "RAM Saver active: runtime forced to Solid + Compact (saved preferences preserved).",
+        );
+    } else if eff.style == VisualStyle::Glass {
+        inner
+            .desktop_badge
+            .set_state(BadgeTone::Info, "Frosted Glass");
+        inner.desktop_note_lbl.set_text(
+            "Instant-apply Frosted Glass + XRender compositing (Super+Tab, Alt+Tab, swipes).",
+        );
+    } else if eff.switcher_mode == SwitcherMode::LivePreview {
+        inner
+            .desktop_badge
+            .set_state(BadgeTone::Info, "Solid + Live Alt+Tab");
+        inner.desktop_note_lbl.set_text(
+            "Instant-apply Solid Slate + XFWM4 compositing for Live Preview Alt+Tab thumbnails.",
+        );
+    } else {
+        inner
+            .desktop_badge
+            .set_state(BadgeTone::Success, "Solid Slate");
+        inner
+            .desktop_note_lbl
+            .set_text("Instant-apply Solid Slate mode (0 compositing overhead, lowest idle RAM).");
+    }
+}
+
+fn build_desktop_pair_row(
+    label: &str,
+    left_title: &str,
+    right_title: &str,
+    is_last: bool,
+) -> (gtk4::Box, gtk4::Button, gtk4::Button) {
+    let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    row.add_css_class(if is_last {
+        "st-desktop-row-last"
+    } else {
+        "st-desktop-row"
+    });
+    row.set_hexpand(true);
+
+    let lbl = gtk4::Label::new(Some(label));
+    lbl.add_css_class("title-sm");
+    lbl.set_hexpand(true);
+    lbl.set_halign(gtk4::Align::Start);
+    lbl.set_valign(gtk4::Align::Center);
+    lbl.set_xalign(0.0);
+    lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+
+    let grp = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
+    grp.set_valign(gtk4::Align::Center);
+
+    let b1 = gtk4::Button::with_label(left_title);
+    b1.add_css_class("st-env-btn");
+    let b2 = gtk4::Button::with_label(right_title);
+    b2.add_css_class("st-env-btn");
+    grp.append(&b1);
+    grp.append(&b2);
+
+    row.append(&lbl);
+    row.append(&grp);
+    (row, b1, b2)
 }

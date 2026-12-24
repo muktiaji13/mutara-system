@@ -296,7 +296,7 @@ pub fn evaluate_profile(
 
 pub fn format_profiles_report(evals: &[ProfileEvaluation]) -> String {
     let mut out = String::with_capacity(1536);
-    out.push_str("=== Mutara System Tuner — Optimization Profiles ===\n");
+    out.push_str("=== Mutara System Tuner - Optimization Profiles ===\n");
     for ev in evals {
         out.push_str(&format!(
             "\n[{}] {} (compatible={})\n",

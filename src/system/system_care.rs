@@ -124,7 +124,7 @@ impl ScanConfidence {
         match self {
             Self::ExactVerified => "Verified Exact",
             Self::PartialPermissions => "Partial (Permission Limited)",
-            Self::UncertainReadOnly => "Uncertain — Read-Only",
+            Self::UncertainReadOnly => "Uncertain - Read-Only",
             Self::Unavailable => "Unavailable",
         }
     }

@@ -449,3 +449,48 @@ fn windows_wine_pack_enables_i386_and_configures_winehq_jammy_without_add_apt_re
     assert!(!pre_runner.has_call("systemctl", &["disable", "--now", "cups.service"]));
     assert!(!pre_runner.has_call("systemctl", &["disable", "--now", "avahi-daemon.service"]));
 }
+
+#[test]
+fn install_theme_macos_glass_installs_plank_masks_autostart_and_rejects_unknown_themes() {
+    assert_eq!(PackId::ALL.len(), 10);
+    assert!(parse_sysadmin_args(["install-theme"]).is_err());
+    assert!(parse_sysadmin_args(["install-theme", "other"]).is_err());
+    assert!(parse_sysadmin_args(["install-theme", "macos-glass", "extra"]).is_err());
+    assert_eq!(
+        parse_sysadmin_args(["install-theme", "macos-glass"]).unwrap(),
+        SysAdminCommand::InstallThemeMacosGlass
+    );
+
+    let mut runner = MockRunner::with_existing(&["/usr/bin/udevadm"]);
+    execute_sysadmin_command(&SysAdminCommand::InstallThemeMacosGlass, &mut runner)
+        .expect("macos-glass theme pack install succeeds");
+
+    assert!(
+        runner
+            .index_of_call(
+                "apt-get",
+                &["install", "-y", "--no-install-recommends", "plank"],
+            )
+            .is_some(),
+        "must install plank without recommends"
+    );
+
+    let autostart_bytes = runner
+        .files
+        .get(Path::new("/etc/xdg/autostart/plank.desktop"))
+        .expect("must mask /etc/xdg/autostart/plank.desktop so plank never autostarts unmanaged");
+    let autostart_txt = String::from_utf8_lossy(autostart_bytes);
+    assert!(autostart_txt.contains("Hidden=true"));
+
+    let udev_bytes = runner
+        .files
+        .get(Path::new(
+            "/etc/udev/rules.d/70-mutara-touchpad-gesture.rules",
+        ))
+        .expect("must ensure touchpad uaccess udev rule exists");
+    assert!(String::from_utf8_lossy(udev_bytes).contains("ID_INPUT_TOUCHPAD"));
+
+    assert!(runner
+        .files
+        .contains_key(Path::new("/var/lib/mutara/themes/macos-glass.stamp")));
+}
