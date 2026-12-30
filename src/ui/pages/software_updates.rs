@@ -6,9 +6,9 @@
 // and Strictly Separated Developer Toolchains, Kali-Sec Packs & Waydroid Android (.apk) Tabs.
 
 use crate::system::software_updates::{
-    clamp_log_lines, collect_fast_software_snapshot, AptCacheScanner, PackProbeState,
-    SoftwareActionCompletion, SoftwareActionRequest, SoftwareStateSnapshot, SoftwareUpdatesWorker,
-    SoftwareWorkerEvent,
+    clamp_log_lines, collect_fast_software_snapshot, AptCacheScanner, FastStateScanner,
+    PackProbeState, SoftwareActionCompletion, SoftwareActionRequest, SoftwareStateSnapshot,
+    SoftwareUpdatesWorker, SoftwareWorkerEvent,
 };
 use crate::ui::components::page_header::PageHeader;
 use crate::ui::components::status_badge::{BadgeTone, StatusBadge};
@@ -64,8 +64,10 @@ impl SoftwareSubTab {
 
 struct PackCardWidgets {
     id: PackId,
+    default_label: &'static str,
     badge: StatusBadge,
     action_btn: gtk4::Button,
+    uninstall_btn: gtk4::Button,
 }
 
 struct MutableState {
@@ -84,8 +86,10 @@ struct MutableState {
 struct SoftwareUpdatesInner {
     worker: Rc<SoftwareUpdatesWorker>,
     apt_scanner: AptCacheScanner,
+    fast_scanner: FastStateScanner,
     poll_active: Cell<bool>,
     apt_poll_active: Cell<bool>,
+    fast_poll_active: Cell<bool>,
     mode_buttons: [(OsEnvMode, gtk4::Button); 4],
     mode_summary_lbl: gtk4::Label,
     bt_badge: StatusBadge,
@@ -99,6 +103,10 @@ struct SoftwareUpdatesInner {
     apt_upgrade_btn: gtk4::Button,
     apt_list_box: gtk4::Box,
     pack_cards: Vec<PackCardWidgets>,
+    tinydroid_runtime_badge: StatusBadge,
+    tinydroid_run_apk_btn: gtk4::Button,
+    tinydroid_launch_btn: gtk4::Button,
+    tinydroid_stop_btn: gtk4::Button,
     android_runtime_badge: StatusBadge,
     android_launch_btn: gtk4::Button,
     android_stop_btn: gtk4::Button,
@@ -111,6 +119,7 @@ struct SoftwareUpdatesInner {
     log_status_lbl: gtk4::Label,
     log_close_btn: gtk4::Button,
     log_buffer: gtk4::TextBuffer,
+    td_apk_chooser_hold: RefCell<Option<gtk4::FileChooserNative>>,
     apk_chooser_hold: RefCell<Option<gtk4::FileChooserNative>>,
     exe_chooser_hold: RefCell<Option<gtk4::FileChooserNative>>,
     state: RefCell<MutableState>,
@@ -134,7 +143,7 @@ impl SoftwareUpdatesPage {
 
         let header = PageHeader::new_simple(
             "Software & Updates",
-            "On-demand OS modes, APT updates, developer toolchains, Kali-Sec packs, Waydroid (.apk), and WineHQ (.exe).",
+            "On-demand OS modes, APT updates, developer toolchains, Kali-Sec packs, TinyDroid & Waydroid (.apk), and WineHQ (.exe).",
         );
         root.append(header.widget());
 
@@ -287,10 +296,59 @@ impl SoftwareUpdatesPage {
         }
         tab_stack.add_named(&sec_tab, Some(SoftwareSubTab::KaliSecPacks.stack_name()));
 
-        // Tab D: Android (.apk) Subsystem (Waydroid + Cage X11 Bridge + Direct .apk Installer)
+        // Tab D: Dual Android (.apk) Subsystem (Card 1: TinyDroid Lightweight Runner, Card 2: Waydroid Full Container)
         let android_tab = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+        let android_note = gtk4::Label::new(Some(
+            "Dual Android (.apk) options - TinyDroid lightweight Wine-style runner (~39 MiB RAM) and separate Waydroid full LXC container.",
+        ));
+        android_note.add_css_class("mono-xs-muted");
+        android_note.set_halign(gtk4::Align::Start);
+        android_note.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+        android_tab.append(&android_note);
+
+        let (td_pack_box, td_pack_widgets) =
+            build_pack_card(PackId::AndroidTinydroid, "Install TinyDroid");
+        pack_cards.push(td_pack_widgets);
+        android_tab.append(&td_pack_box);
+
+        let td_ctrl_card = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+        td_ctrl_card.add_css_class("surface-card");
+        td_ctrl_card.add_css_class("st-card");
+
+        let td_top = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        let td_hdr = gtk4::Label::new(Some("TINYDROID NATIVE X11 .APK RUNNER (--NO-TELEMETRY)"));
+        td_hdr.add_css_class("inspector-section-label");
+        td_hdr.set_hexpand(true);
+        td_hdr.set_halign(gtk4::Align::Start);
+        let tinydroid_runtime_badge = StatusBadge::new(BadgeTone::Muted, true, "Not Installed");
+        td_top.append(&td_hdr);
+        td_top.append(tinydroid_runtime_badge.widget());
+        td_ctrl_card.append(&td_top);
+
+        let td_desc = gtk4::Label::new(Some(
+            "Recommended for low-RAM laptops (~116 MB disk, ~39 MiB active RAM, built-in ARM64 JIT, 0 MB idle RAM). Double-click any .apk in Dolphin or run directly below.",
+        ));
+        td_desc.add_css_class("label-sm-muted");
+        td_desc.set_halign(gtk4::Align::Start);
+        td_desc.set_xalign(0.0);
+        td_desc.set_wrap(true);
+        td_ctrl_card.append(&td_desc);
+
+        let td_btns = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        let tinydroid_run_apk_btn = gtk4::Button::with_label("Run .apk in TinyDroid...");
+        tinydroid_run_apk_btn.add_css_class("btn-primary");
+        let tinydroid_launch_btn = gtk4::Button::with_label("Open TinyDroid Home");
+        tinydroid_launch_btn.add_css_class("btn-secondary");
+        let tinydroid_stop_btn = gtk4::Button::with_label("Stop TinyDroid");
+        tinydroid_stop_btn.add_css_class("btn-secondary");
+        td_btns.append(&tinydroid_run_apk_btn);
+        td_btns.append(&tinydroid_launch_btn);
+        td_btns.append(&tinydroid_stop_btn);
+        td_ctrl_card.append(&td_btns);
+        android_tab.append(&td_ctrl_card);
+
         let (android_pack_box, android_pack_widgets) =
-            build_pack_card(PackId::AndroidWaydroid, "Install Android Subsystem");
+            build_pack_card(PackId::AndroidWaydroid, "Install Waydroid");
         pack_cards.push(android_pack_widgets);
         android_tab.append(&android_pack_box);
 
@@ -299,7 +357,7 @@ impl SoftwareUpdatesPage {
         android_ctrl_card.add_css_class("st-card");
 
         let actrl_top = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-        let actrl_hdr = gtk4::Label::new(Some("CONTAINER SESSION & DIRECT .APK INSTALLER"));
+        let actrl_hdr = gtk4::Label::new(Some("WAYDROID FULL CONTAINER SESSION & .APK INSTALLER"));
         actrl_hdr.add_css_class("inspector-section-label");
         actrl_hdr.set_hexpand(true);
         actrl_hdr.set_halign(gtk4::Align::Start);
@@ -309,7 +367,7 @@ impl SoftwareUpdatesPage {
         android_ctrl_card.append(&actrl_top);
 
         let actrl_desc = gtk4::Label::new(Some(
-            "Double-click any .apk file in Mutara Files or use Install .apk File below. Waydroid never auto-starts at boot and stops automatically on RAM Saver.",
+            "Separate full LXC Android 13 / LineageOS container inside Cage X11 kiosk (~2.3 GB disk). Waydroid never auto-starts at boot and stops automatically on RAM Saver.",
         ));
         actrl_desc.add_css_class("label-sm-muted");
         actrl_desc.set_halign(gtk4::Align::Start);
@@ -318,11 +376,11 @@ impl SoftwareUpdatesPage {
         android_ctrl_card.append(&actrl_desc);
 
         let actrl_btns = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-        let android_launch_btn = gtk4::Button::with_label("Launch Android");
+        let android_launch_btn = gtk4::Button::with_label("Launch Waydroid");
         android_launch_btn.add_css_class("btn-primary");
         let android_stop_btn = gtk4::Button::with_label("Stop Container");
         android_stop_btn.add_css_class("btn-secondary");
-        let android_apk_btn = gtk4::Button::with_label("Install .apk File…");
+        let android_apk_btn = gtk4::Button::with_label("Install .apk to Waydroid...");
         android_apk_btn.add_css_class("btn-secondary");
         actrl_btns.append(&android_launch_btn);
         actrl_btns.append(&android_stop_btn);
@@ -453,8 +511,10 @@ impl SoftwareUpdatesPage {
         let inner = Rc::new(SoftwareUpdatesInner {
             worker,
             apt_scanner: AptCacheScanner::new(),
+            fast_scanner: FastStateScanner::new(),
             poll_active: Cell::new(false),
             apt_poll_active: Cell::new(false),
+            fast_poll_active: Cell::new(false),
             mode_buttons,
             mode_summary_lbl,
             bt_badge,
@@ -468,6 +528,10 @@ impl SoftwareUpdatesPage {
             apt_upgrade_btn,
             apt_list_box,
             pack_cards,
+            tinydroid_runtime_badge,
+            tinydroid_run_apk_btn,
+            tinydroid_launch_btn,
+            tinydroid_stop_btn,
             android_runtime_badge,
             android_launch_btn,
             android_stop_btn,
@@ -480,6 +544,7 @@ impl SoftwareUpdatesPage {
             log_status_lbl,
             log_close_btn,
             log_buffer,
+            td_apk_chooser_hold: RefCell::new(None),
             apk_chooser_hold: RefCell::new(None),
             exe_chooser_hold: RefCell::new(None),
             state: RefCell::new(MutableState {
@@ -508,7 +573,7 @@ impl SoftwareUpdatesPage {
     }
 
     pub fn request_initial_scan(&self) {
-        refresh_fast_state(&self.inner);
+        start_fast_state_scan(&self.inner);
         start_apt_cache_scan(&self.inner);
     }
 
@@ -581,7 +646,7 @@ impl SoftwareUpdatesPage {
     }
 
     pub fn trigger_scan_cached_updates_for_test(&self) {
-        refresh_fast_state(&self.inner);
+        start_fast_state_scan(&self.inner);
         start_apt_cache_scan(&self.inner);
     }
 
@@ -610,12 +675,23 @@ impl SoftwareUpdatesPage {
         dispatch_action(
             &self.inner,
             SoftwareActionRequest::InstallPack(pack),
-            &format!("Installing '{}'…", pack.title()),
+            &format!("Installing '{}'...", pack.title()),
+        );
+    }
+
+    pub fn trigger_uninstall_pack_for_test(&self, pack: PackId) {
+        dispatch_action(
+            &self.inner,
+            SoftwareActionRequest::UninstallPack(pack),
+            &format!("Uninstalling '{}'...", pack.title()),
         );
     }
 }
 
-fn build_pack_card(pack: PackId, default_action_label: &str) -> (gtk4::Box, PackCardWidgets) {
+fn build_pack_card(
+    pack: PackId,
+    default_action_label: &'static str,
+) -> (gtk4::Box, PackCardWidgets) {
     let card = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
     card.add_css_class("surface-card");
     card.add_css_class("st-card");
@@ -630,10 +706,14 @@ fn build_pack_card(pack: PackId, default_action_label: &str) -> (gtk4::Box, Pack
     let badge = StatusBadge::new(BadgeTone::Muted, true, "Available");
     let action_btn = gtk4::Button::with_label(default_action_label);
     action_btn.add_css_class("btn-secondary");
+    let uninstall_btn = gtk4::Button::with_label("Uninstall");
+    uninstall_btn.add_css_class("btn-secondary");
+    uninstall_btn.set_visible(false);
 
     top_row.append(&title_lbl);
     top_row.append(badge.widget());
     top_row.append(&action_btn);
+    top_row.append(&uninstall_btn);
     card.append(&top_row);
 
     let desc_lbl = gtk4::Label::new(Some(pack.description()));
@@ -655,10 +735,90 @@ fn build_pack_card(pack: PackId, default_action_label: &str) -> (gtk4::Box, Pack
         card,
         PackCardWidgets {
             id: pack,
+            default_label: default_action_label,
             badge,
             action_btn,
+            uninstall_btn,
         },
     )
+}
+
+fn show_uninstall_confirm_dialog(rc: &Rc<SoftwareUpdatesInner>, btn: &gtk4::Button, pack: PackId) {
+    let parent_win = btn.root().and_then(|r| r.downcast::<gtk4::Window>().ok());
+    let win = gtk4::Window::builder()
+        .title(format!("Uninstall {}", pack.title()))
+        .modal(true)
+        .resizable(false)
+        .default_width(440)
+        .build();
+    if let Some(ref p) = parent_win {
+        win.set_transient_for(Some(p));
+    }
+
+    let outer = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
+    outer.add_css_class("surface-card");
+    outer.set_margin_top(16);
+    outer.set_margin_bottom(16);
+    outer.set_margin_start(16);
+    outer.set_margin_end(16);
+
+    let heading = gtk4::Label::new(Some(&format!("Uninstall '{}'?", pack.title())));
+    heading.add_css_class("title-sm");
+    heading.set_halign(gtk4::Align::Start);
+    heading.set_wrap(true);
+    outer.append(&heading);
+
+    let detail_text = match pack {
+        PackId::AndroidWaydroid => format!(
+            "This removes Waydroid packages ({}) and permanently deletes container data under /var/lib/waydroid.",
+            pack.included_tools().join(", ")
+        ),
+        PackId::AndroidTinydroid => {
+            "This removes the TinyDroid runtime binary. Your personal Android storage under ~/.local/share/mutara-tinydroid-data is preserved.".to_string()
+        }
+        _ => format!(
+            "This removes the selected modular pack ({}). You can reinstall it on demand at any time.",
+            pack.included_tools().join(", ")
+        ),
+    };
+    let body = gtk4::Label::new(Some(&detail_text));
+    body.add_css_class("label-sm-muted");
+    body.set_halign(gtk4::Align::Start);
+    body.set_xalign(0.0);
+    body.set_wrap(true);
+    outer.append(&body);
+
+    let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    actions.set_halign(gtk4::Align::End);
+    let cancel_btn = gtk4::Button::with_label("Cancel");
+    cancel_btn.add_css_class("btn-secondary");
+    let confirm_btn = gtk4::Button::with_label("Uninstall");
+    confirm_btn.add_css_class("btn-primary");
+    actions.append(&cancel_btn);
+    actions.append(&confirm_btn);
+    outer.append(&actions);
+
+    win.set_child(Some(&outer));
+
+    let win_cancel = win.clone();
+    cancel_btn.connect_clicked(move |_| {
+        win_cancel.close();
+    });
+
+    let win_confirm = win.clone();
+    let wk = Rc::downgrade(rc);
+    confirm_btn.connect_clicked(move |_| {
+        win_confirm.close();
+        if let Some(inner_rc) = wk.upgrade() {
+            dispatch_action(
+                &inner_rc,
+                SoftwareActionRequest::UninstallPack(pack),
+                &format!("Uninstalling '{}'...", pack.title()),
+            );
+        }
+    });
+
+    win.present();
 }
 
 fn wire_controls(inner: &Rc<SoftwareUpdatesInner>) {
@@ -697,7 +857,8 @@ fn wire_controls(inner: &Rc<SoftwareUpdatesInner>) {
         btn.connect_clicked(move |_| {
             if let Some(rc) = wk.upgrade() {
                 rc.state.borrow_mut().active_tab = t;
-                refresh_fast_state(&rc);
+                sync_ui(&rc);
+                start_fast_state_scan(&rc);
             }
         });
     }
@@ -706,7 +867,7 @@ fn wire_controls(inner: &Rc<SoftwareUpdatesInner>) {
         let wk = Rc::downgrade(inner);
         inner.apt_scan_btn.connect_clicked(move |_| {
             if let Some(rc) = wk.upgrade() {
-                refresh_fast_state(&rc);
+                start_fast_state_scan(&rc);
                 start_apt_cache_scan(&rc);
             }
         });
@@ -746,9 +907,88 @@ fn wire_controls(inner: &Rc<SoftwareUpdatesInner>) {
                 dispatch_action(
                     &rc,
                     SoftwareActionRequest::InstallPack(pack),
-                    &format!("Installing '{}'…", pack.title()),
+                    &format!("Installing '{}'...", pack.title()),
                 );
             }
+        });
+
+        let wk_un = Rc::downgrade(inner);
+        card.uninstall_btn.connect_clicked(move |btn| {
+            if let Some(rc) = wk_un.upgrade() {
+                show_uninstall_confirm_dialog(&rc, btn, pack);
+            }
+        });
+    }
+
+    {
+        let wk = Rc::downgrade(inner);
+        inner.tinydroid_launch_btn.connect_clicked(move |_| {
+            if let Some(rc) = wk.upgrade() {
+                dispatch_action(
+                    &rc,
+                    SoftwareActionRequest::TinydroidControl { launch: true },
+                    "Launching TinyDroid native X11 window (--no-telemetry)...",
+                );
+            }
+        });
+    }
+
+    {
+        let wk = Rc::downgrade(inner);
+        inner.tinydroid_stop_btn.connect_clicked(move |_| {
+            if let Some(rc) = wk.upgrade() {
+                dispatch_action(
+                    &rc,
+                    SoftwareActionRequest::TinydroidControl { launch: false },
+                    "Stopping active TinyDroid processes...",
+                );
+            }
+        });
+    }
+
+    {
+        let wk = Rc::downgrade(inner);
+        inner.tinydroid_run_apk_btn.connect_clicked(move |btn| {
+            let Some(rc) = wk.upgrade() else {
+                return;
+            };
+            let parent_win = btn.root().and_then(|r| r.downcast::<gtk4::Window>().ok());
+            let chooser = gtk4::FileChooserNative::new(
+                Some("Select Android Package (.apk) for TinyDroid"),
+                parent_win.as_ref(),
+                gtk4::FileChooserAction::Open,
+                Some("Run .apk"),
+                Some("Cancel"),
+            );
+            chooser.set_modal(true);
+            let apk_filter = gtk4::FileFilter::new();
+            apk_filter.set_name(Some("Android Package (*.apk)"));
+            apk_filter.add_pattern("*.apk");
+            apk_filter.add_pattern("*.APK");
+            apk_filter.add_mime_type("application/vnd.android.package-archive");
+            chooser.add_filter(&apk_filter);
+            chooser.set_filter(&apk_filter);
+
+            let wk_resp = Rc::downgrade(&rc);
+            chooser.connect_response(move |dlg, resp| {
+                dlg.destroy();
+                if let Some(rc_inner) = wk_resp.upgrade() {
+                    if resp == gtk4::ResponseType::Accept {
+                        if let Some(gfile) = dlg.file() {
+                            if let Some(path) = gfile.path() {
+                                dispatch_action(
+                                    &rc_inner,
+                                    SoftwareActionRequest::RunTinydroidApk(path),
+                                    "Launching Android .apk in TinyDroid Runner...",
+                                );
+                            }
+                        }
+                    }
+                    let _ = rc_inner.td_apk_chooser_hold.borrow_mut().take();
+                }
+            });
+            *rc.td_apk_chooser_hold.borrow_mut() = Some(chooser.clone());
+            chooser.show();
         });
     }
 
@@ -792,14 +1032,18 @@ fn wire_controls(inner: &Rc<SoftwareUpdatesInner>) {
                 Some("Install .apk"),
                 Some("Cancel"),
             );
+            chooser.set_modal(true);
             let apk_filter = gtk4::FileFilter::new();
             apk_filter.set_name(Some("Android Package (*.apk)"));
             apk_filter.add_pattern("*.apk");
+            apk_filter.add_pattern("*.APK");
             apk_filter.add_mime_type("application/vnd.android.package-archive");
             chooser.add_filter(&apk_filter);
+            chooser.set_filter(&apk_filter);
 
             let wk_resp = Rc::downgrade(&rc);
             chooser.connect_response(move |dlg, resp| {
+                dlg.destroy();
                 if let Some(rc_inner) = wk_resp.upgrade() {
                     if resp == gtk4::ResponseType::Accept {
                         if let Some(gfile) = dlg.file() {
@@ -834,6 +1078,7 @@ fn wire_controls(inner: &Rc<SoftwareUpdatesInner>) {
                 Some("Run .exe"),
                 Some("Cancel"),
             );
+            chooser.set_modal(true);
             let exe_filter = gtk4::FileFilter::new();
             exe_filter.set_name(Some("Windows Executable (*.exe, *.msi)"));
             exe_filter.add_pattern("*.exe");
@@ -845,9 +1090,11 @@ fn wire_controls(inner: &Rc<SoftwareUpdatesInner>) {
             exe_filter.add_mime_type("application/vnd.microsoft.portable-executable");
             exe_filter.add_mime_type("application/x-msi");
             chooser.add_filter(&exe_filter);
+            chooser.set_filter(&exe_filter);
 
             let wk_resp = Rc::downgrade(&rc);
             chooser.connect_response(move |dlg, resp| {
+                dlg.destroy();
                 if let Some(rc_inner) = wk_resp.upgrade() {
                     if resp == gtk4::ResponseType::Accept {
                         if let Some(gfile) = dlg.file() {
@@ -906,18 +1153,46 @@ fn wire_controls(inner: &Rc<SoftwareUpdatesInner>) {
     }
 }
 
-fn refresh_fast_state(inner: &Rc<SoftwareUpdatesInner>) {
+fn start_fast_state_scan(inner: &Rc<SoftwareUpdatesInner>) {
     if inner.state.borrow().job_in_flight {
         return;
     }
-    let fast = collect_fast_software_snapshot();
-    {
-        let mut st = inner.state.borrow_mut();
-        st.active_mode = fast.active_mode;
-        st.bluetooth_active = fast.bluetooth_active;
-        st.packs = fast.packs;
+    let _ = inner.fast_scanner.start();
+    if inner.fast_poll_active.get() {
+        return;
     }
-    sync_ui(inner);
+    inner.fast_poll_active.set(true);
+    let wk = Rc::downgrade(inner);
+    glib::timeout_add_local(Duration::from_millis(25), move || {
+        let Some(rc) = wk.upgrade() else {
+            return glib::ControlFlow::Break;
+        };
+        if let Some(fast) = rc.fast_scanner.try_recv() {
+            rc.fast_poll_active.set(false);
+            if !rc.state.borrow().job_in_flight {
+                let mut st = rc.state.borrow_mut();
+                st.active_mode = fast.active_mode;
+                st.bluetooth_active = fast.bluetooth_active;
+                st.packs = fast.packs;
+            }
+            sync_ui(&rc);
+            return glib::ControlFlow::Break;
+        }
+        if !rc.fast_scanner.is_scanning() {
+            if let Some(fast) = rc.fast_scanner.try_recv() {
+                if !rc.state.borrow().job_in_flight {
+                    let mut st = rc.state.borrow_mut();
+                    st.active_mode = fast.active_mode;
+                    st.bluetooth_active = fast.bluetooth_active;
+                    st.packs = fast.packs;
+                }
+            }
+            rc.fast_poll_active.set(false);
+            sync_ui(&rc);
+            return glib::ControlFlow::Break;
+        }
+        glib::ControlFlow::Continue
+    });
 }
 
 fn start_apt_cache_scan(inner: &Rc<SoftwareUpdatesInner>) {
@@ -1127,7 +1402,7 @@ fn apply_completion(inner: &Rc<SoftwareUpdatesInner>, done: SoftwareActionComple
         let wk = Rc::downgrade(inner);
         glib::timeout_add_local_once(Duration::from_millis(900), move || {
             if let Some(rc) = wk.upgrade() {
-                refresh_fast_state(&rc);
+                start_fast_state_scan(&rc);
             }
         });
     }
@@ -1269,6 +1544,8 @@ fn sync_ui(inner: &SoftwareUpdatesInner) {
         .set_sensitive(!apt_busy && upg_count > 0);
     inner.log_close_btn.set_sensitive(!busy);
 
+    let mut tinydroid_installed = false;
+    let mut tinydroid_running = false;
     let mut android_installed = false;
     let mut android_running = false;
     let mut wine_installed = false;
@@ -1279,8 +1556,17 @@ fn sync_ui(inner: &SoftwareUpdatesInner) {
         match probe {
             Some(p) if p.fully_installed => {
                 card.badge.set_state(BadgeTone::Success, "Installed");
-                card.action_btn.set_label("Reinstall");
-                if card.id == PackId::AndroidWaydroid {
+                card.action_btn.set_label(if card.id == PackId::DevAgy {
+                    "Upgrade"
+                } else {
+                    "Reinstall"
+                });
+                card.uninstall_btn.set_visible(true);
+                card.uninstall_btn.set_sensitive(!busy);
+                if card.id == PackId::AndroidTinydroid {
+                    tinydroid_installed = true;
+                    tinydroid_running = p.tinydroid_running;
+                } else if card.id == PackId::AndroidWaydroid {
                     android_installed = true;
                     android_running = p.android_running;
                 } else if card.id == PackId::WindowsWine {
@@ -1293,13 +1579,40 @@ fn sync_ui(inner: &SoftwareUpdatesInner) {
                     BadgeTone::Info,
                     &format!("{}/{} Tools", p.installed_count, p.total_count),
                 );
+                card.action_btn.set_label(card.default_label);
+                card.uninstall_btn.set_visible(false);
             }
             _ => {
                 card.badge.set_state(BadgeTone::Muted, "Available");
+                card.action_btn.set_label(card.default_label);
+                card.uninstall_btn.set_visible(false);
             }
         }
         card.action_btn.set_sensitive(!busy);
     }
+
+    if !tinydroid_installed {
+        inner
+            .tinydroid_runtime_badge
+            .set_state(BadgeTone::Muted, "Not Installed");
+    } else if tinydroid_running {
+        inner
+            .tinydroid_runtime_badge
+            .set_state(BadgeTone::Success, "Running");
+    } else {
+        inner
+            .tinydroid_runtime_badge
+            .set_state(BadgeTone::Info, "Idle (0 MB RAM)");
+    }
+    inner
+        .tinydroid_run_apk_btn
+        .set_sensitive(!busy && tinydroid_installed);
+    inner
+        .tinydroid_launch_btn
+        .set_sensitive(!busy && tinydroid_installed);
+    inner
+        .tinydroid_stop_btn
+        .set_sensitive(!busy && tinydroid_installed);
 
     if !android_installed {
         inner

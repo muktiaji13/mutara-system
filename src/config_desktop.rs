@@ -717,7 +717,8 @@ pub fn is_macos_pack_installed() -> bool {
             return Path::new(t).is_file();
         }
     }
-    Path::new("/usr/bin/plank").is_file()
+    Path::new("/var/lib/mutara/themes/macos-glass.stamp").is_file()
+        || Path::new("/usr/bin/plank").is_file()
 }
 
 pub fn resolve_effective_desktop_ui_with_pack(

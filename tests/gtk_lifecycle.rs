@@ -788,6 +788,11 @@ fn verify_storage_analyzer_volumes_explorer_large_files_and_scan_lifecycle() {
     assert!(page.displayed_dir_names().is_empty());
     assert!(page.displayed_large_file_names().is_empty());
 
+    // CC-05: Custom folder selector ("Choose Folder...") switches scan_target_path to arbitrary user folder
+    let custom_folder = tmp_root.join("projects");
+    page.set_custom_scan_folder_for_test(custom_folder.clone());
+    assert_eq!(page.scan_target_path(), custom_folder);
+
     // Realized 1280x800 GTK4 window virtualization guard (< 25 ms for 500 subdirs + 200 large files)
     let perf_page = storage_analyzer::StorageAnalyzerPage::new(
         HealthThresholds::default(),
@@ -3087,6 +3092,22 @@ fn verify_stage9_settings_persistence_live_intervals_themes_and_720p_layout() {
     assert_eq!(partial_report.config.refresh.device_health_secs, 4);
     assert_eq!(partial_report.config.refresh.network_monitor_secs, 2);
 
+    // CC-06: Saving refresh intervals in SettingsPage must preserve loaded ThemePreference::Light instead of clobbering it
+    {
+        let preserve_shell =
+            MutaraShell::new_with_load_report(partial_report.clone(), Some(cfg_dir.clone()));
+        preserve_shell.navigate_to(PageId::Settings);
+        let st_pres = preserve_shell.settings_page().unwrap();
+        st_pres.set_dashboard_interval_for_test(5);
+        st_pres.trigger_save_for_test();
+        assert_eq!(preserve_shell.saved_config().theme, ThemePreference::Light);
+        preserve_shell.shutdown();
+        drop(st_pres);
+        drop(preserve_shell);
+        while ctx.iteration(false) {}
+        apply_theme_preference(ThemePreference::Dark);
+    }
+
     let zero_prog_shell = MutaraShell::new(AppConfig {
         theme: ThemePreference::Dark,
         refresh: RefreshIntervals {
@@ -3275,7 +3296,7 @@ fn verify_linux_desktop_identity_icons_and_launcher_metadata() {
     let desktop_txt = std::fs::read_to_string(&desktop_path)
         .expect("canonical resources/desktop/org.mutara.ControlCenter.desktop must exist");
     assert!(desktop_txt.contains("Name=Mutara Control Center"));
-    assert!(desktop_txt.contains("Icon=mutara-control-center"));
+    assert!(desktop_txt.contains("Icon=org.mutara.ControlCenter"));
     assert!(desktop_txt.contains("Terminal=false"));
     assert!(desktop_txt.contains("StartupWMClass=org.mutara.ControlCenter"));
     assert!(
@@ -3574,17 +3595,41 @@ fn verify_software_updates_page_tabs_modes_bluetooth_and_900x600_fit() {
         win_900.height()
     );
 
-    // Verify strict 4-tab separation: Dev Toolchains (5), Kali-Sec Packs (3), Android (1)
+    // Verify strict 5-tab separation: Dev Toolchains (6), Kali-Sec Packs (3), Dual Android (2), Windows (1)
     page.select_tab_for_test(SoftwareSubTab::DeveloperToolchains);
     assert_eq!(
         page.active_tab_for_test(),
         SoftwareSubTab::DeveloperToolchains
     );
-    assert_eq!(page.visible_pack_cards_for_test().len(), 5);
+    assert_eq!(page.visible_pack_cards_for_test().len(), 6);
     assert!(page
         .visible_pack_cards_for_test()
         .iter()
         .all(|p| p.slug().starts_with("dev-")));
+
+    // CC-01 anti-false-positive: clang/cmake/ninja/pkg-config satisfy DevCppGtk, NOT DevFlutter!
+    for tool in ["clang", "cmake", "ninja", "pkg-config"] {
+        let p = probe_bin.join(tool);
+        fs::write(&p, "#!/bin/sh\nexit 0\n").unwrap();
+        fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let cc_probes = mutara_control_center::system::software_updates::probe_all_packs();
+    assert!(
+        cc_probes
+            .iter()
+            .find(|p| p.id == PackId::DevCppGtk)
+            .unwrap()
+            .fully_installed,
+        "DevCppGtk must be installed when clang/cmake/ninja/pkg-config exist"
+    );
+    assert!(
+        !cc_probes
+            .iter()
+            .find(|p| p.id == PackId::DevFlutter)
+            .unwrap()
+            .fully_installed,
+        "DevFlutter must NOT false-positive when only C++/CMake tools are installed without flutter+dart"
+    );
 
     page.select_tab_for_test(SoftwareSubTab::KaliSecPacks);
     assert_eq!(page.active_tab_for_test(), SoftwareSubTab::KaliSecPacks);
@@ -3598,7 +3643,7 @@ fn verify_software_updates_page_tabs_modes_bluetooth_and_900x600_fit() {
     assert_eq!(page.active_tab_for_test(), SoftwareSubTab::AndroidSubsystem);
     assert_eq!(
         page.visible_pack_cards_for_test(),
-        vec![PackId::AndroidWaydroid]
+        vec![PackId::AndroidTinydroid, PackId::AndroidWaydroid]
     );
 
     page.select_tab_for_test(SoftwareSubTab::WindowsSubsystem);
@@ -3716,6 +3761,20 @@ fn verify_software_updates_page_tabs_modes_bluetooth_and_900x600_fit() {
             "Completed event must already be queued in events_rx the instant is_busy() becomes false"
         );
     }
+
+    // CC-03: UninstallPack action dispatches cleanly through SoftwareUpdatesPage
+    page.trigger_uninstall_pack_for_test(PackId::SecRecon);
+    let un_deadline = Instant::now() + Duration::from_secs(2);
+    while page.is_job_in_flight_for_test() && Instant::now() < un_deadline {
+        while ctx.iteration(false) {}
+        std::thread::sleep(Duration::from_millis(15));
+    }
+    assert!(
+        page.log_text_for_test()
+            .contains("uninstall-pack sec-recon")
+            || page.log_text_for_test().contains("Uninstalled"),
+        "UninstallPack must invoke helper uninstall-pack sec-recon"
+    );
 
     // Review Fix: PackId::AndroidWaydroid requires waydroid.cfg in addition to waydroid + cage binaries
     for tool in ["waydroid", "cage", "lxc-info"] {

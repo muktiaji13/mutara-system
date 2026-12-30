@@ -77,25 +77,29 @@ pub enum PackId {
     DevRust,
     DevNode,
     DevPython,
+    DevCppGtk,
     DevFlutter,
     DevAgy,
     SecRecon,
     SecWeb,
     SecAudit,
+    AndroidTinydroid,
     AndroidWaydroid,
     WindowsWine,
 }
 
 impl PackId {
-    pub const ALL: [PackId; 10] = [
+    pub const ALL: [PackId; 12] = [
         PackId::DevRust,
         PackId::DevNode,
         PackId::DevPython,
+        PackId::DevCppGtk,
         PackId::DevFlutter,
         PackId::DevAgy,
         PackId::SecRecon,
         PackId::SecWeb,
         PackId::SecAudit,
+        PackId::AndroidTinydroid,
         PackId::AndroidWaydroid,
         PackId::WindowsWine,
     ];
@@ -105,11 +109,13 @@ impl PackId {
             Self::DevRust => "dev-rust",
             Self::DevNode => "dev-node",
             Self::DevPython => "dev-python",
+            Self::DevCppGtk => "dev-cpp-gtk",
             Self::DevFlutter => "dev-flutter",
             Self::DevAgy => "dev-agy",
             Self::SecRecon => "sec-recon",
             Self::SecWeb => "sec-web",
             Self::SecAudit => "sec-audit",
+            Self::AndroidTinydroid => "android-tinydroid",
             Self::AndroidWaydroid => "android-waydroid",
             Self::WindowsWine => "windows-wine",
         }
@@ -120,12 +126,14 @@ impl PackId {
             Self::DevRust => "Rust Toolchain (rustup)",
             Self::DevNode => "Node.js 20 LTS & npm",
             Self::DevPython => "Python 3 Dev, venv & pipx",
-            Self::DevFlutter => "Flutter & CMake Native Build Deps",
+            Self::DevCppGtk => "C/C++ & GTK/CMake Native Build Tools",
+            Self::DevFlutter => "Flutter SDK & Dart Toolchain",
             Self::DevAgy => "Google Antigravity CLI (agy)",
             Self::SecRecon => "Network & Recon Core",
             Self::SecWeb => "Web & Endpoint Fuzzing",
             Self::SecAudit => "Packet & Credential Audit",
-            Self::AndroidWaydroid => "Waydroid + Cage X11 Android Runtime",
+            Self::AndroidTinydroid => "TinyDroid Lightweight .apk Runner (Default)",
+            Self::AndroidWaydroid => "Waydroid Full Android Container",
             Self::WindowsWine => "WineHQ Stable Windows (.exe) Runtime",
         }
     }
@@ -135,11 +143,13 @@ impl PackId {
             Self::DevRust => "User-space rustc, cargo, clippy, and rustfmt installed cleanly in ~/.cargo.",
             Self::DevNode => "Official NodeSource Node.js 20.x LTS runtime and npm package manager.",
             Self::DevPython => "Isolated Python virtual environments, pip, pipx CLI runner, and C extension headers.",
-            Self::DevFlutter => "Clang, CMake, Ninja, pkg-config, and GTK3 headers required for Linux desktop builds.",
+            Self::DevCppGtk => "Clang, CMake, Ninja, pkg-config, and GTK3 headers required for Linux desktop builds.",
+            Self::DevFlutter => "Official Flutter stable Linux SDK (flutter and dart) in ~/.local/share/flutter with Linux desktop support.",
             Self::DevAgy => "Official Google Antigravity CLI binary in ~/.local/bin or /usr/bin.",
             Self::SecRecon => "Active/passive network discovery, packet capture, socket relay, and DNS recon tools.",
             Self::SecWeb => "High-speed directory/parameter fuzzing, SQL injection audit, and web fingerprinting.",
             Self::SecAudit => "Protocol dissection (Wireshark/TShark), offline hash auditing, and auth brute-force testing.",
+            Self::AndroidTinydroid => "Lightweight user-space Android .apk runner (~15-39 MB RAM, instant native X11 window).",
             Self::AndroidWaydroid => "Containerized Android (LineageOS VANILLA + kernel binder_linux) inside a lightweight Cage X11 window with direct .apk install.",
             Self::WindowsWine => "Official WineHQ Stable 64-bit & 32-bit Windows (.exe) translation layer (WINEDEBUG=-all, 0 MB idle RAM when closed).",
         }
@@ -147,17 +157,23 @@ impl PackId {
 
     pub fn category(self) -> PackCategory {
         match self {
-            Self::DevRust | Self::DevNode | Self::DevPython | Self::DevFlutter | Self::DevAgy => {
-                PackCategory::DeveloperToolchain
-            }
+            Self::DevRust
+            | Self::DevNode
+            | Self::DevPython
+            | Self::DevCppGtk
+            | Self::DevFlutter
+            | Self::DevAgy => PackCategory::DeveloperToolchain,
             Self::SecRecon | Self::SecWeb | Self::SecAudit => PackCategory::KaliSecPack,
-            Self::AndroidWaydroid => PackCategory::AndroidSubsystem,
+            Self::AndroidTinydroid | Self::AndroidWaydroid => PackCategory::AndroidSubsystem,
             Self::WindowsWine => PackCategory::WindowsSubsystem,
         }
     }
 
     pub fn requires_root_helper(self) -> bool {
-        !matches!(self, Self::DevRust | Self::DevAgy)
+        !matches!(
+            self,
+            Self::DevRust | Self::DevFlutter | Self::DevAgy | Self::AndroidTinydroid
+        )
     }
 
     pub fn included_tools(self) -> &'static [&'static str] {
@@ -165,7 +181,8 @@ impl PackId {
             Self::DevRust => &["rustc", "cargo", "rustup", "clippy", "rustfmt"],
             Self::DevNode => &["node", "npm", "npx"],
             Self::DevPython => &["python3-venv", "pip3", "pipx", "python3-dev"],
-            Self::DevFlutter => &["clang", "cmake", "ninja", "pkg-config", "libgtk-3-dev"],
+            Self::DevCppGtk => &["clang", "cmake", "ninja", "pkg-config", "libgtk-3-dev"],
+            Self::DevFlutter => &["flutter", "dart"],
             Self::DevAgy => &["agy"],
             Self::SecRecon => &[
                 "nmap",
@@ -179,6 +196,7 @@ impl PackId {
             ],
             Self::SecWeb => &["gobuster", "ffuf", "sqlmap", "nikto", "whatweb"],
             Self::SecAudit => &["tshark", "wireshark", "john", "hydra"],
+            Self::AndroidTinydroid => &["tinydroid", "mutara-tinydroid", "mutara-tinydroid-view"],
             Self::AndroidWaydroid => &["waydroid", "cage", "lxc", "mutara-android"],
             Self::WindowsWine => &["wine", "wine64", "winecfg", "wineserver", "mutara-wine"],
         }
@@ -186,10 +204,10 @@ impl PackId {
 
     pub fn apt_packages(self) -> &'static [&'static str] {
         match self {
-            Self::DevRust | Self::DevAgy => &[],
+            Self::DevRust | Self::DevFlutter | Self::DevAgy | Self::AndroidTinydroid => &[],
             Self::DevNode => &["nodejs"],
             Self::DevPython => &["python3-venv", "python3-pip", "pipx", "python3-dev"],
-            Self::DevFlutter => &[
+            Self::DevCppGtk => &[
                 "clang",
                 "cmake",
                 "ninja-build",
@@ -225,10 +243,11 @@ impl PackId {
 
     pub fn probe_binaries(self) -> &'static [&'static str] {
         match self {
-            Self::DevRust => &["rustc", "cargo"],
-            Self::DevNode => &["node"],
-            Self::DevPython => &["pipx"],
-            Self::DevFlutter => &["clang", "cmake", "ninja"],
+            Self::DevRust => &["rustc", "cargo", "rustup", "cargo-clippy", "rustfmt"],
+            Self::DevNode => &["node", "npm", "npx"],
+            Self::DevPython => &["pip3", "pipx", "python3-config"],
+            Self::DevCppGtk => &["clang", "cmake", "ninja", "pkg-config"],
+            Self::DevFlutter => &["flutter", "dart"],
             Self::DevAgy => &["agy"],
             Self::SecRecon => &[
                 "nmap",
@@ -240,6 +259,7 @@ impl PackId {
             ],
             Self::SecWeb => &["gobuster", "ffuf", "sqlmap", "nikto", "whatweb"],
             Self::SecAudit => &["tshark", "wireshark", "john", "hydra"],
+            Self::AndroidTinydroid => &["tinydroid"],
             Self::AndroidWaydroid => &["waydroid", "cage"],
             Self::WindowsWine => &["wine", "wineserver"],
         }
@@ -250,11 +270,13 @@ impl PackId {
             "dev-rust" => Some(Self::DevRust),
             "dev-node" => Some(Self::DevNode),
             "dev-python" => Some(Self::DevPython),
+            "dev-cpp-gtk" => Some(Self::DevCppGtk),
             "dev-flutter" => Some(Self::DevFlutter),
             "dev-agy" => Some(Self::DevAgy),
             "sec-recon" => Some(Self::SecRecon),
             "sec-web" => Some(Self::SecWeb),
             "sec-audit" => Some(Self::SecAudit),
+            "android-tinydroid" => Some(Self::AndroidTinydroid),
             "android-waydroid" => Some(Self::AndroidWaydroid),
             "windows-wine" => Some(Self::WindowsWine),
             _ => None,
@@ -362,6 +384,7 @@ pub enum SysAdminCommand {
     AptRefresh,
     AptUpgrade,
     InstallPack(PackId),
+    UninstallPack(PackId),
     InstallThemeMacosGlass,
 }
 
@@ -403,6 +426,17 @@ where
                 ));
             }
             Ok(SysAdminCommand::InstallPack(pack))
+        }
+        [cmd, pack_str] if cmd == "uninstall-pack" => {
+            let pack = PackId::from_slug(pack_str)
+                .ok_or_else(|| format!("Unknown or disallowed pack ID '{pack_str}'"))?;
+            if !pack.requires_root_helper() {
+                return Err(format!(
+                    "Pack '{}' uninstalls in user space and must not be executed as root",
+                    pack.slug()
+                ));
+            }
+            Ok(SysAdminCommand::UninstallPack(pack))
         }
         [cmd, theme_str] if cmd == "install-theme" => match theme_str.trim() {
             "macos-glass" => Ok(SysAdminCommand::InstallThemeMacosGlass),
@@ -959,7 +993,7 @@ pub fn execute_sysadmin_command(
                 Ok(out)
             }
             PackId::DevPython
-            | PackId::DevFlutter
+            | PackId::DevCppGtk
             | PackId::SecRecon
             | PackId::SecWeb
             | PackId::SecAudit => {
@@ -973,42 +1007,120 @@ pub fn execute_sysadmin_command(
                 argv.push("Dpkg::Options::=--force-confdef");
                 argv.push("-o");
                 argv.push("Dpkg::Options::=--force-confold");
+                let (first_code, first_out) = runner.run("apt-get", &argv, &apt_env)?;
+                let out = if first_code == 0 {
+                    first_out
+                } else {
+                    run_checked(
+                        runner,
+                        "apt-get",
+                        &["update", "-o", "Acquire::ForceIPv4=true"],
+                        &apt_env,
+                    )?;
+                    run_checked(runner, "apt-get", &argv, &apt_env)?
+                };
+                if *pack == PackId::SecAudit
+                    && runner.file_exists(Path::new("/usr/bin/dumpcap"))
+                    && runner.file_exists(Path::new("/usr/sbin/setcap"))
+                {
+                    let _ = runner.run("groupadd", &["-f", "wireshark"], &base_env);
+                    let _ = runner.run("chgrp", &["wireshark", "/usr/bin/dumpcap"], &base_env);
+                    let _ = runner.run("chmod", &["0750", "/usr/bin/dumpcap"], &base_env);
+                    let _ = runner.run(
+                        "/usr/sbin/setcap",
+                        &["cap_net_raw,cap_net_admin=eip", "/usr/bin/dumpcap"],
+                        &base_env,
+                    );
+                }
+                Ok(out)
+            }
+            PackId::DevRust | PackId::DevFlutter | PackId::DevAgy | PackId::AndroidTinydroid => {
+                Err(format!(
+                    "Pack '{}' must be installed in user space without root",
+                    pack.slug()
+                ))
+            }
+        },
+        SysAdminCommand::UninstallPack(pack) => match pack {
+            PackId::AndroidWaydroid => {
+                let _ = runner.run(
+                    "systemctl",
+                    &["disable", "--now", "waydroid-container.service"],
+                    &base_env,
+                );
+                let out = run_checked(
+                    runner,
+                    "apt-get",
+                    &[
+                        "remove",
+                        "--purge",
+                        "-y",
+                        "waydroid",
+                        "-o",
+                        "Dpkg::Options::=--force-confdef",
+                        "-o",
+                        "Dpkg::Options::=--force-confold",
+                    ],
+                    &apt_env,
+                )?;
+                let _ = runner.run(
+                    "rm",
+                    &[
+                        "-f",
+                        "/usr/share/applications/Waydroid.desktop",
+                        "/etc/apt/sources.list.d/waydroid.list",
+                    ],
+                    &base_env,
+                );
+                if runner.file_exists(Path::new("/var/lib/waydroid")) {
+                    let _ = runner.run("rm", &["-rf", "/var/lib/waydroid"], &base_env);
+                }
+                Ok(out)
+            }
+            PackId::WindowsWine => {
+                let out = run_checked(
+                    runner,
+                    "apt-get",
+                    &[
+                        "remove",
+                        "--purge",
+                        "-y",
+                        "winehq-stable",
+                        "-o",
+                        "Dpkg::Options::=--force-confdef",
+                        "-o",
+                        "Dpkg::Options::=--force-confold",
+                    ],
+                    &apt_env,
+                )?;
+                Ok(out)
+            }
+            PackId::DevNode
+            | PackId::DevPython
+            | PackId::DevCppGtk
+            | PackId::SecRecon
+            | PackId::SecWeb
+            | PackId::SecAudit => {
+                let pkgs = pack.apt_packages();
+                let mut argv = Vec::with_capacity(6 + pkgs.len());
+                argv.push("remove");
+                argv.push("-y");
+                argv.extend_from_slice(pkgs);
+                argv.push("-o");
+                argv.push("Dpkg::Options::=--force-confdef");
+                argv.push("-o");
+                argv.push("Dpkg::Options::=--force-confold");
                 let out = run_checked(runner, "apt-get", &argv, &apt_env)?;
                 Ok(out)
             }
-            PackId::DevRust | PackId::DevAgy => Err(format!(
-                "Pack '{}' must be installed in user space without root",
-                pack.slug()
-            )),
+            PackId::DevRust | PackId::DevFlutter | PackId::DevAgy | PackId::AndroidTinydroid => {
+                Err(format!(
+                    "Pack '{}' must be uninstalled in user space without root",
+                    pack.slug()
+                ))
+            }
         },
         SysAdminCommand::InstallThemeMacosGlass => {
-            let install_args = [
-                "install",
-                "-y",
-                "--no-install-recommends",
-                "plank",
-                "-o",
-                "Dpkg::Options::=--force-confdef",
-                "-o",
-                "Dpkg::Options::=--force-confold",
-            ];
-            let (first_code, first_out) = runner.run("apt-get", &install_args, &apt_env)?;
-            let out = if first_code == 0 {
-                first_out
-            } else {
-                run_checked(
-                    runner,
-                    "apt-get",
-                    &["update", "-o", "Acquire::ForceIPv4=true"],
-                    &apt_env,
-                )?;
-                run_checked(runner, "apt-get", &install_args, &apt_env)?
-            };
-
-            runner.write_file(
-                Path::new("/etc/xdg/autostart/plank.desktop"),
-                b"[Desktop Entry]\nType=Application\nName=Plank\nExec=plank\nHidden=true\nNoDisplay=true\n",
-            )?;
             runner.write_file(
                 Path::new("/etc/udev/rules.d/70-mutara-touchpad-gesture.rules"),
                 b"# MutaraOS 3-Finger Touchpad Gesture Device ACL (Touchpad nodes only, never keyboards)\nSUBSYSTEM==\"input\", KERNEL==\"event*\", ENV{ID_INPUT_TOUCHPAD}==\"1\", TAG+=\"uaccess\"\n",
@@ -1027,7 +1139,7 @@ pub fn execute_sysadmin_command(
                 Path::new("/var/lib/mutara/themes/macos-glass.stamp"),
                 b"installed\n",
             )?;
-            Ok(out)
+            Ok("Activated native Mutara macOS Glass Dock & Touchpad Gestures.".to_string())
         }
     }
 }

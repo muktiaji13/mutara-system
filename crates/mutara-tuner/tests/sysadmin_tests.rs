@@ -113,7 +113,7 @@ fn rejects_unknown_subcommands_arbitrary_packages_and_user_home_packs() {
     for slug in [
         "dev-node",
         "dev-python",
-        "dev-flutter",
+        "dev-cpp-gtk",
         "sec-recon",
         "sec-web",
         "sec-audit",
@@ -122,6 +122,12 @@ fn rejects_unknown_subcommands_arbitrary_packages_and_user_home_packs() {
     ] {
         let cmd = parse_sysadmin_args(["install-pack", slug]).unwrap();
         assert!(matches!(cmd, SysAdminCommand::InstallPack(_)));
+        let ucmd = parse_sysadmin_args(["uninstall-pack", slug]).unwrap();
+        assert!(matches!(ucmd, SysAdminCommand::UninstallPack(_)));
+    }
+    for user_slug in ["dev-rust", "dev-flutter", "dev-agy", "android-tinydroid"] {
+        assert!(parse_sysadmin_args(["install-pack", user_slug]).is_err());
+        assert!(parse_sysadmin_args(["uninstall-pack", user_slug]).is_err());
     }
 }
 
@@ -144,13 +150,25 @@ fn strictly_separates_developer_toolchains_kali_sec_packs_and_android_subsystem(
         .filter(|p| p.category() == PackCategory::WindowsSubsystem)
         .collect();
 
-    assert_eq!(dev.len(), 5);
+    assert_eq!(dev.len(), 6);
     assert_eq!(sec.len(), 3);
-    assert_eq!(android, vec![PackId::AndroidWaydroid]);
+    assert_eq!(
+        android,
+        vec![PackId::AndroidTinydroid, PackId::AndroidWaydroid]
+    );
     assert_eq!(windows, vec![PackId::WindowsWine]);
 
+    // Review Focus #4: DevFlutter must probe real flutter+dart SDK in user-space, while DevCppGtk probes C/C++ GTK tools
+    assert_eq!(PackId::DevFlutter.probe_binaries(), &["flutter", "dart"]);
+    assert_eq!(
+        PackId::DevCppGtk.probe_binaries(),
+        &["clang", "cmake", "ninja", "pkg-config"]
+    );
     assert!(!PackId::DevRust.requires_root_helper());
+    assert!(!PackId::DevFlutter.requires_root_helper());
     assert!(!PackId::DevAgy.requires_root_helper());
+    assert!(!PackId::AndroidTinydroid.requires_root_helper());
+    assert!(PackId::DevCppGtk.requires_root_helper());
     assert!(PackId::DevNode.requires_root_helper());
     assert!(PackId::SecRecon.requires_root_helper());
     assert!(PackId::AndroidWaydroid.requires_root_helper());
@@ -451,8 +469,8 @@ fn windows_wine_pack_enables_i386_and_configures_winehq_jammy_without_add_apt_re
 }
 
 #[test]
-fn install_theme_macos_glass_installs_plank_masks_autostart_and_rejects_unknown_themes() {
-    assert_eq!(PackId::ALL.len(), 10);
+fn install_theme_macos_glass_activates_native_stamp_without_plank_and_uninstall_pack_cleans_up() {
+    assert_eq!(PackId::ALL.len(), 12);
     assert!(parse_sysadmin_args(["install-theme"]).is_err());
     assert!(parse_sysadmin_args(["install-theme", "other"]).is_err());
     assert!(parse_sysadmin_args(["install-theme", "macos-glass", "extra"]).is_err());
@@ -466,21 +484,12 @@ fn install_theme_macos_glass_installs_plank_masks_autostart_and_rejects_unknown_
         .expect("macos-glass theme pack install succeeds");
 
     assert!(
-        runner
-            .index_of_call(
-                "apt-get",
-                &["install", "-y", "--no-install-recommends", "plank"],
-            )
-            .is_some(),
-        "must install plank without recommends"
+        !runner
+            .calls
+            .iter()
+            .any(|(p, a, _)| { p == "apt-get" && a.iter().any(|arg| arg == "plank") }),
+        "macos-glass must use native MutaraDock without downloading legacy plank/bamfdaemon"
     );
-
-    let autostart_bytes = runner
-        .files
-        .get(Path::new("/etc/xdg/autostart/plank.desktop"))
-        .expect("must mask /etc/xdg/autostart/plank.desktop so plank never autostarts unmanaged");
-    let autostart_txt = String::from_utf8_lossy(autostart_bytes);
-    assert!(autostart_txt.contains("Hidden=true"));
 
     let udev_bytes = runner
         .files
@@ -493,4 +502,27 @@ fn install_theme_macos_glass_installs_plank_masks_autostart_and_rejects_unknown_
     assert!(runner
         .files
         .contains_key(Path::new("/var/lib/mutara/themes/macos-glass.stamp")));
+
+    // Verify UninstallPack stops Waydroid, purges package, and cleans /var/lib/waydroid
+    let mut un_runner = MockRunner::with_existing(&["/var/lib/waydroid"]);
+    execute_sysadmin_command(
+        &SysAdminCommand::UninstallPack(PackId::AndroidWaydroid),
+        &mut un_runner,
+    )
+    .expect("uninstall android-waydroid succeeds");
+    assert!(un_runner.has_call(
+        "systemctl",
+        &["disable", "--now", "waydroid-container.service"]
+    ));
+    assert!(
+        un_runner
+            .index_of_call("apt-get", &["remove", "--purge", "-y", "waydroid"])
+            .is_some(),
+        "must purge waydroid package"
+    );
+    assert!(
+        !un_runner.has_call("apt-get", &["autoremove", "-y"]),
+        "UninstallPack must never run unattended apt-get autoremove -y"
+    );
+    assert!(un_runner.has_call("rm", &["-rf", "/var/lib/waydroid"]));
 }

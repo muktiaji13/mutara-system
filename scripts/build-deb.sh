@@ -199,7 +199,7 @@ install -Dm0644 "${REPO_ROOT}/packaging/debian/copyright" \
 
 # Stage OTA desktop theme, frosted-glass notification CSS, picom configs, and mutara-profile when bundled
 OTA_DIR="${REPO_ROOT}/packaging/ota-desktop"
-if [[ -d "${OTA_DIR}" ]]; then
+if [[ "${MUTARA_SKIP_OTA_DESKTOP_BUNDLE:-0}" != "1" && -d "${OTA_DIR}" ]]; then
     if [[ -f "${OTA_DIR}/mutara-profile" ]]; then
         install -Dm0755 "${OTA_DIR}/mutara-profile" "${STAGE_DIR}/usr/local/bin/mutara-profile"
     fi

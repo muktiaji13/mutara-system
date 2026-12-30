@@ -28,6 +28,7 @@ const VOL_PCT_WIDTH: i32 = 76;
 enum ScanTargetMode {
     SelectedVolume,
     HomeDir,
+    CustomFolder,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -76,6 +77,7 @@ struct MutableState {
     volumes: Vec<StorageVolume>,
     selected_vol_idx: usize,
     home_dir: Option<PathBuf>,
+    custom_dir: Option<PathBuf>,
     target_mode: ScanTargetMode,
     is_scanning: bool,
     active_scan_id: u64,
@@ -105,6 +107,8 @@ struct StorageAnalyzerInner {
     vol_row_btns: RefCell<Vec<gtk4::Button>>,
     tab_vol_btn: gtk4::Button,
     tab_home_btn: gtk4::Button,
+    tab_custom_btn: gtk4::Button,
+    folder_chooser_hold: RefCell<Option<gtk4::FileChooserNative>>,
     target_path_lbl: gtk4::Label,
     start_scan_btn: gtk4::Button,
     cancel_scan_btn: gtk4::Button,
@@ -158,9 +162,9 @@ impl StorageAnalyzerPage {
         on_cancel_scan: Rc<dyn Fn()>,
         on_clear_scan: Rc<dyn Fn()>,
     ) -> Self {
-        let root = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
-        root.set_margin_top(16);
-        root.set_margin_bottom(16);
+        let root = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
+        root.set_margin_top(12);
+        root.set_margin_bottom(12);
         root.set_margin_start(24);
         root.set_margin_end(24);
         root.set_hexpand(true);
@@ -249,7 +253,7 @@ impl StorageAnalyzerPage {
             .hscrollbar_policy(gtk4::PolicyType::Never)
             .vscrollbar_policy(gtk4::PolicyType::Automatic)
             .propagate_natural_height(true)
-            .max_content_height(104)
+            .max_content_height(92)
             .hexpand(true)
             .child(&vol_list_box)
             .build();
@@ -275,8 +279,12 @@ impl StorageAnalyzerPage {
         let tab_home_btn = gtk4::Button::with_label("Home (~)");
         tab_home_btn.add_css_class("tm-scope-tab");
 
+        let tab_custom_btn = gtk4::Button::with_label("Choose Folder...");
+        tab_custom_btn.add_css_class("tm-scope-tab");
+
         target_tabs.append(&tab_vol_btn);
         target_tabs.append(&tab_home_btn);
+        target_tabs.append(&tab_custom_btn);
         ctrl_row.append(&target_tabs);
 
         let target_pill = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
@@ -397,7 +405,7 @@ impl StorageAnalyzerPage {
         let dir_scroll = gtk4::ScrolledWindow::builder()
             .hscrollbar_policy(gtk4::PolicyType::Never)
             .vscrollbar_policy(gtk4::PolicyType::Automatic)
-            .min_content_height(210)
+            .min_content_height(150)
             .hexpand(true)
             .vexpand(true)
             .child(&dir_list_view)
@@ -472,7 +480,7 @@ impl StorageAnalyzerPage {
         let file_scroll = gtk4::ScrolledWindow::builder()
             .hscrollbar_policy(gtk4::PolicyType::Never)
             .vscrollbar_policy(gtk4::PolicyType::Automatic)
-            .min_content_height(210)
+            .min_content_height(150)
             .hexpand(true)
             .vexpand(true)
             .child(&file_list_view)
@@ -526,6 +534,8 @@ impl StorageAnalyzerPage {
             vol_row_btns: RefCell::new(Vec::new()),
             tab_vol_btn,
             tab_home_btn,
+            tab_custom_btn,
+            folder_chooser_hold: RefCell::new(None),
             target_path_lbl,
             start_scan_btn,
             cancel_scan_btn,
@@ -561,6 +571,7 @@ impl StorageAnalyzerPage {
                 volumes: Vec::new(),
                 selected_vol_idx: 0,
                 home_dir,
+                custom_dir: None,
                 target_mode: ScanTargetMode::SelectedVolume,
                 is_scanning: false,
                 active_scan_id: 0,
@@ -636,6 +647,15 @@ impl StorageAnalyzerPage {
 
     pub fn scan_target_path(&self) -> PathBuf {
         resolve_scan_target(&self.inner.state.borrow())
+    }
+
+    pub fn set_custom_scan_folder_for_test(&self, path: PathBuf) {
+        {
+            let mut st = self.inner.state.borrow_mut();
+            st.custom_dir = Some(path);
+            st.target_mode = ScanTargetMode::CustomFolder;
+        }
+        sync_overview_and_target_widgets(&self.inner);
     }
 
     pub fn is_scanning(&self) -> bool {
@@ -895,10 +915,18 @@ fn make_sort_pill(label: &str, active: bool) -> (gtk4::Button, gtk4::Label) {
 }
 
 fn resolve_scan_target(st: &MutableState) -> PathBuf {
-    if st.target_mode == ScanTargetMode::HomeDir {
-        if let Some(home) = &st.home_dir {
-            return home.clone();
+    match st.target_mode {
+        ScanTargetMode::CustomFolder => {
+            if let Some(custom) = &st.custom_dir {
+                return custom.clone();
+            }
         }
+        ScanTargetMode::HomeDir => {
+            if let Some(home) = &st.home_dir {
+                return home.clone();
+            }
+        }
+        ScanTargetMode::SelectedVolume => {}
     }
     st.volumes
         .get(st.selected_vol_idx)
@@ -1103,10 +1131,17 @@ fn sync_overview_and_target_widgets(inner: &StorageAnalyzerInner) {
         ScanTargetMode::SelectedVolume => {
             inner.tab_vol_btn.add_css_class("active");
             inner.tab_home_btn.remove_css_class("active");
+            inner.tab_custom_btn.remove_css_class("active");
         }
         ScanTargetMode::HomeDir => {
             inner.tab_vol_btn.remove_css_class("active");
             inner.tab_home_btn.add_css_class("active");
+            inner.tab_custom_btn.remove_css_class("active");
+        }
+        ScanTargetMode::CustomFolder => {
+            inner.tab_vol_btn.remove_css_class("active");
+            inner.tab_home_btn.remove_css_class("active");
+            inner.tab_custom_btn.add_css_class("active");
         }
     }
 
@@ -1870,6 +1905,45 @@ fn wire_controls(inner: &Rc<StorageAnalyzerInner>, dir_list_view: &gtk4::ListVie
             rc.state.borrow_mut().target_mode = ScanTargetMode::HomeDir;
             sync_overview_and_target_widgets(&rc);
         }
+    });
+
+    let weak = Rc::downgrade(inner);
+    inner.tab_custom_btn.connect_clicked(move |btn| {
+        let Some(rc) = weak.upgrade() else {
+            return;
+        };
+        if rc.state.borrow().is_scanning {
+            return;
+        };
+        let parent_win = btn.root().and_then(|r| r.downcast::<gtk4::Window>().ok());
+        let chooser = gtk4::FileChooserNative::new(
+            Some("Choose Folder to Analyze"),
+            parent_win.as_ref(),
+            gtk4::FileChooserAction::SelectFolder,
+            Some("Select Folder"),
+            Some("Cancel"),
+        );
+        chooser.set_modal(true);
+        let wk_resp = Rc::downgrade(&rc);
+        chooser.connect_response(move |dlg, resp| {
+            if let Some(rc_inner) = wk_resp.upgrade() {
+                if resp == gtk4::ResponseType::Accept {
+                    if let Some(gfile) = dlg.file() {
+                        if let Some(path) = gfile.path() {
+                            {
+                                let mut st = rc_inner.state.borrow_mut();
+                                st.custom_dir = Some(path);
+                                st.target_mode = ScanTargetMode::CustomFolder;
+                            }
+                            sync_overview_and_target_widgets(&rc_inner);
+                        }
+                    }
+                }
+                let _ = rc_inner.folder_chooser_hold.borrow_mut().take();
+            }
+        });
+        *rc.folder_chooser_hold.borrow_mut() = Some(chooser.clone());
+        chooser.show();
     });
 
     let weak = Rc::downgrade(inner);

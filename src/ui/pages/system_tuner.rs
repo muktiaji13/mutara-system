@@ -73,12 +73,13 @@ const TAB_NAMES: [(&str, &str); 4] = [
 
 impl SystemTunerPage {
     pub fn new(callbacks: TunerPageCallbacks) -> Self {
-        let root = gtk4::Box::new(gtk4::Orientation::Vertical, 20);
-        root.set_margin_top(24);
-        root.set_margin_bottom(24);
+        let root = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
+        root.set_margin_top(14);
+        root.set_margin_bottom(14);
         root.set_margin_start(24);
         root.set_margin_end(24);
         root.set_hexpand(true);
+        root.set_vexpand(true);
 
         let refresh_cb = callbacks.on_refresh.clone();
         let header = PageHeader::new_with_refresh(
@@ -273,7 +274,16 @@ impl SystemTunerPage {
         hist_panel.append(&history_box);
         tab_stack.add_named(&hist_panel, Some("history"));
 
-        root.append(&tab_stack);
+        let tab_scroll = gtk4::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk4::PolicyType::Never)
+            .vscrollbar_policy(gtk4::PolicyType::Automatic)
+            .propagate_natural_width(false)
+            .propagate_natural_height(false)
+            .hexpand(true)
+            .vexpand(true)
+            .child(&tab_stack)
+            .build();
+        root.append(&tab_scroll);
 
         let page = Self {
             root,

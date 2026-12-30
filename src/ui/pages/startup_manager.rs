@@ -174,18 +174,21 @@ impl StartupManagerPage {
         cards_row.append(&c4);
         root.append(&cards_row);
 
-        // 2. Search, Filter & Sort Toolbar
-        let filter_bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        // 2. Search, Filter & Sort Toolbar (2 compact rows so 900x600 / 1366x768 never overflows horizontally)
+        let filter_bar = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
         filter_bar.add_css_class("surface-card");
         filter_bar.add_css_class("sm-filter-bar");
         filter_bar.set_hexpand(true);
+
+        let filter_row_top = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        filter_row_top.set_hexpand(true);
 
         let search_entry = gtk4::SearchEntry::new();
         search_entry.add_css_class("tm-search-entry");
         search_entry.set_placeholder_text(Some("Search name, service, or command…"));
         search_entry.set_width_chars(10);
         search_entry.set_hexpand(true);
-        filter_bar.append(&search_entry);
+        filter_row_top.append(&search_entry);
 
         let scope_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 2);
         scope_box.add_css_class("tm-scope-bar");
@@ -196,7 +199,11 @@ impl StartupManagerPage {
         scope_box.append(&scope_all_btn);
         scope_box.append(&scope_user_btn);
         scope_box.append(&scope_sys_btn);
-        filter_bar.append(&scope_box);
+        filter_row_top.append(&scope_box);
+        filter_bar.append(&filter_row_top);
+
+        let filter_row_bot = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        filter_row_bot.set_hexpand(true);
 
         let mech_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
         mech_box.set_valign(gtk4::Align::Center);
@@ -208,7 +215,11 @@ impl StartupManagerPage {
         mech_box.append(&mech_xdg_btn);
         mech_box.append(&mech_sysd_btn);
         mech_box.append(&mech_other_btn);
-        filter_bar.append(&mech_box);
+        filter_row_bot.append(&mech_box);
+
+        let filter_row_spacer = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+        filter_row_spacer.set_hexpand(true);
+        filter_row_bot.append(&filter_row_spacer);
 
         let state_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
         state_box.set_valign(gtk4::Align::Center);
@@ -218,7 +229,8 @@ impl StartupManagerPage {
         state_box.append(&state_all_btn);
         state_box.append(&state_en_btn);
         state_box.append(&state_dis_btn);
-        filter_bar.append(&state_box);
+        filter_row_bot.append(&state_box);
+        filter_bar.append(&filter_row_bot);
 
         root.append(&filter_bar);
 
@@ -288,7 +300,7 @@ impl StartupManagerPage {
         let list_scroll = gtk4::ScrolledWindow::builder()
             .hscrollbar_policy(gtk4::PolicyType::Never)
             .vscrollbar_policy(gtk4::PolicyType::Automatic)
-            .min_content_height(240)
+            .min_content_height(160)
             .hexpand(true)
             .vexpand(true)
             .child(&list_view)
@@ -299,7 +311,7 @@ impl StartupManagerPage {
         let insp_card = gtk4::Box::new(gtk4::Orientation::Vertical, 5);
         insp_card.add_css_class("surface-card");
         insp_card.add_css_class("sm-inspector-card");
-        insp_card.set_size_request(374, -1);
+        insp_card.set_size_request(290, -1);
         insp_card.set_vexpand(true);
 
         let insp_top = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
@@ -420,8 +432,19 @@ impl StartupManagerPage {
         footer.append(&actions_row_2);
         insp_card.append(&footer);
 
+        let insp_scroll = gtk4::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk4::PolicyType::Never)
+            .vscrollbar_policy(gtk4::PolicyType::Automatic)
+            .propagate_natural_width(false)
+            .propagate_natural_height(false)
+            .width_request(296)
+            .hexpand(false)
+            .vexpand(true)
+            .child(&insp_card)
+            .build();
+
         workspace.append(&list_panel);
-        workspace.append(&insp_card);
+        workspace.append(&insp_scroll);
         root.append(&workspace);
 
         let inner = Rc::new(StartupManagerInner {

@@ -382,13 +382,13 @@ impl TaskManagerPage {
 
         let inspector_clamp = gtk4::ScrolledWindow::builder()
             .hscrollbar_policy(gtk4::PolicyType::Never)
-            .vscrollbar_policy(gtk4::PolicyType::Never)
+            .vscrollbar_policy(gtk4::PolicyType::Automatic)
             .propagate_natural_width(false)
-            .propagate_natural_height(true)
+            .propagate_natural_height(false)
             .width_request(240)
             .hexpand(false)
-            .vexpand(false)
-            .valign(gtk4::Align::Start)
+            .vexpand(true)
+            .valign(gtk4::Align::Fill)
             .child(&inspector)
             .build();
 

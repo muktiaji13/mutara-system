@@ -707,11 +707,10 @@ fn update_network_field(inner: &SettingsInner, raw_secs: u32) {
 }
 
 fn save_and_apply_action(inner: &SettingsInner) {
-    let (mut candidate, preserve_bak) = {
+    let (candidate, preserve_bak) = {
         let st = inner.state.borrow();
         (st.draft.clone(), st.preserve_existing_on_next_save)
     };
-    candidate.theme = ThemePreference::Dark;
     let (validated, _) = candidate.sanitized();
 
     let res = (inner.callbacks.on_apply_and_save)(validated.clone(), preserve_bak);
@@ -750,7 +749,8 @@ fn discard_changes_action(inner: &SettingsInner) {
         mark_draft_changed(&mut st);
         s
     };
-    let resolved = (inner.callbacks.on_preview_theme)(ThemePreference::Dark);
+    let saved_theme = saved_copy.theme;
+    let resolved = (inner.callbacks.on_preview_theme)(saved_theme);
     (inner.callbacks.on_discard_to_saved)(saved_copy);
     {
         let mut st = inner.state.borrow_mut();
@@ -1363,9 +1363,9 @@ fn sync_desktop_ui_section(inner: &SettingsInner) {
         inner
             .desktop_badge
             .set_state(BadgeTone::Info, "Downloading Pack");
-        inner
-            .desktop_note_lbl
-            .set_text("Downloading macOS Top + Dock theme pack (Plank + Mutara Launchpad)...");
+        inner.desktop_note_lbl.set_text(
+            "Activating macOS Top + Dock desktop layout (Mutara Glass Dock + Launchpad)...",
+        );
     } else if let Some(err_txt) = save_err {
         inner
             .desktop_badge

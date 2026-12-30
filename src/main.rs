@@ -40,7 +40,7 @@ mod tests {
     #[test]
     fn cargo_and_application_metadata_are_consistent() {
         assert_eq!(env!("CARGO_PKG_NAME"), "mutara-control-center");
-        assert_eq!(env!("CARGO_PKG_VERSION"), "0.4.1");
+        assert_eq!(env!("CARGO_PKG_VERSION"), "0.5.0");
         assert_eq!(env!("CARGO_PKG_LICENSE"), "GPL-3.0-or-later");
         assert_eq!(
             env!("CARGO_PKG_AUTHORS"),
@@ -79,7 +79,7 @@ mod tests {
 
         let desktop = include_str!("../resources/desktop/org.mutara.ControlCenter.desktop");
         assert!(desktop.contains("Name=Mutara Control Center"));
-        assert!(desktop.contains("Icon=mutara-control-center"));
+        assert!(desktop.contains("Icon=org.mutara.ControlCenter"));
         assert!(desktop.contains("StartupWMClass=org.mutara.ControlCenter"));
         assert!(desktop.contains("Terminal=false"));
 

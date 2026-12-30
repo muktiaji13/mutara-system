@@ -60,6 +60,10 @@ resolve_plank_bin() {
     fi
     return 0
   fi
+  if [[ -f /var/lib/mutara/themes/macos-glass.stamp ]]; then
+    printf '/var/lib/mutara/themes/macos-glass.stamp'
+    return 0
+  fi
   command -v plank 2>/dev/null || true
 }
 
@@ -567,9 +571,59 @@ run_helper() {
   fi
 }
 
-check_status() {
+has_exec() {
   local bin="$1"
-  if command -v "${bin}" >/dev/null 2>&1 || [[ -x "${HOME}/.local/bin/${bin}" || -x "${HOME}/.cargo/bin/${bin}" ]]; then
+  if command -v "${bin}" >/dev/null 2>&1 \
+    || [[ -x "${HOME}/.local/bin/${bin}" ]] \
+    || [[ -x "${HOME}/.cargo/bin/${bin}" ]] \
+    || [[ -x "${HOME}/.gemini/bin/${bin}" ]] \
+    || [[ -x "/opt/flutter/bin/${bin}" ]] \
+    || [[ -x "${HOME}/.local/share/flutter/bin/${bin}" ]]; then
+    return 0
+  fi
+  return 1
+}
+
+check_all_exec() {
+  local b
+  for b in "$@"; do
+    has_exec "${b}" || { printf "[available]"; return 0; }
+  done
+  printf "[installed]"
+}
+
+check_node20_status() {
+  if ! has_exec node || ! has_exec npm || ! has_exec npx; then
+    printf "[available]"
+    return 0
+  fi
+  local ver major
+  ver="$(node --version 2>/dev/null || true)"
+  ver="${ver#v}"
+  major="${ver%%.*}"
+  if [[ "${major}" =~ ^[0-9]+$ ]] && (( major >= 20 )); then
+    printf "[installed]"
+  else
+    printf "[available]"
+  fi
+}
+
+check_cpp_gtk_status() {
+  local inc_dir="${MUTARA_PROBE_INCLUDE_DIR:-/usr/include}"
+  local b
+  for b in clang cmake ninja pkg-config; do
+    has_exec "${b}" || { printf "[available]"; return 0; }
+  done
+  if [[ -f "${inc_dir}/gtk-3.0/gtk/gtk.h" && -f "${inc_dir}/lzma.h" ]]; then
+    printf "[installed]"
+  else
+    printf "[available]"
+  fi
+}
+
+check_tinydroid_status() {
+  local td_dir="${MUTARA_TINYDROID_DIR:-${XDG_DATA_HOME:-${HOME}/.local/share}/tinydroid}"
+  if [[ -x "${td_dir}/tinydroid" || -x /opt/tinydroid/tinydroid ]]; then
     printf "[installed]"
   else
     printf "[available]"
@@ -587,21 +641,24 @@ current_mode() {
 print_status() {
   printf "MutaraOS Profile & Pack Manager (mutara-profile)\n"
   printf "Active OS Mode: %s\n\n" "$(current_mode)"
-  printf "  %-18s %-13s %s\n" "PACK" "STATE" "DESCRIPTION"
-  printf "  %-18s %-13s %s\n" "----" "-----" "-----------"
-  printf "  %-18s %-13s %s\n" "dev-rust"          "$(check_status cargo)"    "Rustup toolchain (rustc, cargo, clippy, rustfmt)"
-  printf "  %-18s %-13s %s\n" "dev-node"          "$(check_status node)"     "Node.js 20 LTS & npm via NodeSource APT"
-  printf "  %-18s %-13s %s\n" "dev-python"        "$(check_status pipx)"     "Python Dev, venv & pipx"
-  printf "  %-18s %-13s %s\n" "dev-flutter"       "$(check_status cmake)"    "Flutter & CMake native GTK desktop build deps"
-  printf "  %-18s %-13s %s\n" "dev-agy"           "$(check_status agy)"      "Google Antigravity CLI (agy)"
-  printf "  %-18s %-13s %s\n" "sec-recon"         "$(check_status nmap)"     "Kali-Sec: Network & Recon Core (nmap, tcpdump, socat, whois)"
-  printf "  %-18s %-13s %s\n" "sec-web"           "$(check_status sqlmap)"   "Kali-Sec: Web & Endpoint Fuzzing (sqlmap, nikto, gobuster, ffuf)"
-  printf "  %-18s %-13s %s\n" "sec-audit"         "$(check_status john)"     "Kali-Sec: Packet & Credential Audit (tshark, john, hydra, hashcat)"
-  printf "  %-18s %-13s %s\n" "android-waydroid"  "$(check_status waydroid)" "Android (.apk): Waydroid + Cage X11 Kiosk Bridge"
-  printf "  %-18s %-13s %s\n" "windows-wine"      "$(check_status wine)"     "Windows (.exe): WineHQ Official Stable 64/32-bit Runtime"
-  printf "  %-18s %-13s %s\n" "theme-macos-glass" "$(check_status plank)"    "Desktop Theme: macOS Top Bar + Floating Glass Dock & Launchpad"
-  printf "\nModes:   mutara-profile apply <daily|developer|security|ram-saver> [--user-only]\n"
-  printf "Install: mutara-profile install <pack>\n"
+  printf "  %-19s %-13s %s\n" "PACK" "STATE" "DESCRIPTION"
+  printf "  %-19s %-13s %s\n" "----" "-----" "-----------"
+  printf "  %-19s %-13s %s\n" "dev-rust"          "$(check_all_exec rustc cargo rustup cargo-clippy rustfmt)" "Rustup toolchain (rustc, cargo, clippy, rustfmt)"
+  printf "  %-19s %-13s %s\n" "dev-node"          "$(check_node20_status)"                                    "Node.js 20 LTS & npm via NodeSource APT"
+  printf "  %-19s %-13s %s\n" "dev-python"        "$(check_all_exec pip3 pipx python3-config)"               "Python 3 Dev, venv & pipx"
+  printf "  %-19s %-13s %s\n" "dev-cpp-gtk"       "$(check_cpp_gtk_status)"                                   "C/C++ & GTK/CMake Native Desktop Build Tools"
+  printf "  %-19s %-13s %s\n" "dev-flutter"       "$(check_all_exec flutter dart)"                           "Flutter SDK & Dart Toolchain"
+  printf "  %-19s %-13s %s\n" "dev-agy"           "$(check_all_exec agy)"                                    "Google Antigravity CLI (agy)"
+  printf "  %-19s %-13s %s\n" "sec-recon"         "$(check_all_exec nmap tcpdump socat whois traceroute arp-scan)" "Kali-Sec: Network & Recon Core"
+  printf "  %-19s %-13s %s\n" "sec-web"           "$(check_all_exec gobuster ffuf sqlmap nikto whatweb)"     "Kali-Sec: Web & Endpoint Fuzzing"
+  printf "  %-19s %-13s %s\n" "sec-audit"         "$(check_all_exec tshark wireshark john hydra)"            "Kali-Sec: Packet & Credential Audit"
+  printf "  %-19s %-13s %s\n" "android-tinydroid" "$(check_tinydroid_status)"                                "Android (.apk): TinyDroid Lightweight Runner (Default)"
+  printf "  %-19s %-13s %s\n" "android-waydroid"  "$(check_all_exec waydroid)"                               "Android (.apk): Waydroid Full Container / GApps"
+  printf "  %-19s %-13s %s\n" "windows-wine"      "$(check_all_exec wine wineserver)"                        "Windows (.exe): WineHQ Official Stable Runtime"
+  printf "  %-19s %-13s %s\n" "theme-macos-glass" "$( [[ -x /usr/bin/mutara-osd || -x "${HOME}/.local/bin/mutara-osd" ]] && printf '[installed]' || printf '[available]' )" "Desktop Theme: macOS Top Bar + Floating Glass Dock & Launchpad"
+  printf "\nModes:     mutara-profile apply <daily|developer|security|ram-saver> [--user-only]\n"
+  printf "Install:   mutara-profile install <pack>\n"
+  printf "Uninstall: mutara-profile uninstall <pack>\n"
 }
 
 cmd="${1:-status}"
@@ -630,6 +687,11 @@ case "${cmd}" in
             waydroid session stop >/dev/null 2>&1 || true
           fi
           if ! is_test_sandbox; then
+            if command -v mutara-tinydroid >/dev/null 2>&1; then
+              mutara-tinydroid stop >/dev/null 2>&1 || true
+            fi
+            pkill -u "$(id -u)" -x mutara-tinydroid-view 2>/dev/null || true
+            pkill -u "$(id -u)" -x tinydroid 2>/dev/null || true
             if command -v wineserver >/dev/null 2>&1; then
               wineserver -k >/dev/null 2>&1 || true
             fi
@@ -652,6 +714,8 @@ case "${cmd}" in
               waydroid session stop >/dev/null 2>&1 || true
             fi
             if ! is_test_sandbox; then
+              pkill -u "$(id -u)" -x mutara-tinydroid-view 2>/dev/null || true
+              pkill -u "$(id -u)" -x tinydroid 2>/dev/null || true
               pkill -u "$(id -u)" -x cage 2>/dev/null || true
               pkill -f "blueman-applet" 2>/dev/null || true
               pkill -f "blueman-manager" 2>/dev/null || true
@@ -687,21 +751,53 @@ case "${cmd}" in
     prof="${2:-}"
     case "${prof}" in
       agy|dev-agy)
-        if command -v agy >/dev/null 2>&1 || [[ -x /usr/bin/agy || -x "${HOME}/.local/bin/agy" ]]; then
+        if [[ "${3:-}" != "--upgrade" ]] && { command -v agy >/dev/null 2>&1 || [[ -x /usr/bin/agy || -x "${HOME}/.local/bin/agy" || -x "${HOME}/.gemini/bin/agy" ]]; }; then
+          if [[ -x "${HOME}/.gemini/bin/agy" && ! -e "${HOME}/.local/bin/agy" ]]; then
+            mkdir -p "${HOME}/.local/bin"
+            ln -sf "${HOME}/.gemini/bin/agy" "${HOME}/.local/bin/agy"
+          fi
           echo "[mutara-profile] Google Antigravity CLI (agy) is already installed."
           exit 0
         fi
-        echo "[mutara-profile] Installing Google Antigravity CLI..."
+        echo "[mutara-profile] Installing / Updating Google Antigravity CLI..."
         mkdir -p "${HOME}/.local/bin"
         curl -4fsSL https://antigravity.google/cli/install.sh | bash || {
-          echo "Copy ~/.gemini/bin/agy into ~/.local/bin/agy or use the --with-agy personal ISO." >&2
+          echo "Copy ~/.gemini/bin/agy into ~/.local/bin/agy or check network connectivity." >&2
           exit 1
         }
+        if [[ -x "${HOME}/.gemini/bin/agy" && ! -e "${HOME}/.local/bin/agy" ]]; then
+          ln -sf "${HOME}/.gemini/bin/agy" "${HOME}/.local/bin/agy"
+        fi
         ;;
       dev-rust|rust)
-        curl -4 --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path
+        curl -4 --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path -c clippy,rustfmt
+        if [[ -f "${HOME}/.profile" ]] && ! grep -Fq '.cargo/bin' "${HOME}/.profile"; then
+          printf '\nexport PATH="$HOME/.cargo/bin:$PATH"\n' >> "${HOME}/.profile"
+        fi
         ;;
-      dev-node|dev-python|dev-flutter|sec-recon|sec-web|sec-audit|android-waydroid|windows-wine)
+      android-tinydroid|tinydroid)
+        if [[ -x /usr/local/bin/mutara-tinydroid ]]; then
+          /usr/local/bin/mutara-tinydroid install
+        else
+          "$(dirname "$0")/mutara-tinydroid" install
+        fi
+        ;;
+      dev-flutter|flutter)
+        echo "[mutara-profile] Installing Flutter SDK (stable Linux x64) + GTK native deps..."
+        run_helper install-pack dev-cpp-gtk || true
+        FLUTTER_DIR="${XDG_DATA_HOME:-${HOME}/.local/share}/flutter"
+        mkdir -p "$(dirname "${FLUTTER_DIR}")" "${HOME}/.local/bin"
+        if [[ -d "${FLUTTER_DIR}/.git" ]]; then
+          git -C "${FLUTTER_DIR}" pull --ff-only
+        else
+          rm -rf "${FLUTTER_DIR}"
+          git clone --depth 1 -b stable https://github.com/flutter/flutter.git "${FLUTTER_DIR}"
+        fi
+        ln -sf "${FLUTTER_DIR}/bin/flutter" "${HOME}/.local/bin/flutter"
+        ln -sf "${FLUTTER_DIR}/bin/dart" "${HOME}/.local/bin/dart"
+        "${FLUTTER_DIR}/bin/flutter" config --enable-linux-desktop --no-analytics || true
+        ;;
+      dev-node|dev-python|dev-cpp-gtk|sec-recon|sec-web|sec-audit|android-waydroid|windows-wine)
         run_helper install-pack "${prof}"
         ;;
       theme-macos-glass|macos-glass)
@@ -713,8 +809,8 @@ case "${cmd}" in
       python)
         run_helper install-pack dev-python
         ;;
-      flutter)
-        run_helper install-pack dev-flutter
+      cpp|cmake)
+        run_helper install-pack dev-cpp-gtk
         ;;
       sec-core|security)
         run_helper install-pack sec-recon
@@ -728,6 +824,40 @@ case "${cmd}" in
       *)
         echo "Unknown profile '${prof}'." >&2
         print_status
+        exit 2
+        ;;
+    esac
+    ;;
+  uninstall|remove)
+    prof="${2:-}"
+    case "${prof}" in
+      android-tinydroid|tinydroid)
+        if [[ -x /usr/local/bin/mutara-tinydroid ]]; then
+          /usr/local/bin/mutara-tinydroid uninstall
+        else
+          "$(dirname "$0")/mutara-tinydroid" uninstall
+        fi
+        ;;
+      dev-flutter|flutter)
+        rm -rf "${XDG_DATA_HOME:-${HOME}/.local/share}/flutter" "${HOME}/.local/bin/flutter" "${HOME}/.local/bin/dart"
+        echo "[mutara-profile] Removed user Flutter SDK."
+        ;;
+      dev-rust|rust)
+        if [[ -x "${HOME}/.cargo/bin/rustup" ]]; then
+          "${HOME}/.cargo/bin/rustup" self uninstall -y
+        else
+          rm -rf "${HOME}/.rustup" "${HOME}/.cargo"
+        fi
+        ;;
+      dev-agy|agy)
+        rm -f "${HOME}/.local/bin/agy" "${HOME}/.gemini/bin/agy"
+        echo "[mutara-profile] Removed agy CLI."
+        ;;
+      dev-node|dev-python|dev-cpp-gtk|sec-recon|sec-web|sec-audit|android-waydroid|windows-wine)
+        run_helper uninstall-pack "${prof}"
+        ;;
+      *)
+        echo "Unknown profile '${prof}'." >&2
         exit 2
         ;;
     esac

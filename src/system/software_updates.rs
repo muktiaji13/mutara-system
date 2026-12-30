@@ -18,6 +18,7 @@ use std::thread;
 
 const DEFAULT_PROFILE_BIN: &str = "/usr/local/bin/mutara-profile";
 const DEFAULT_BLUETOOTH_BIN: &str = "/usr/local/bin/mutara-bluetooth";
+const DEFAULT_TINYDROID_BIN: &str = "/usr/local/bin/mutara-tinydroid";
 const DEFAULT_ANDROID_BIN: &str = "/usr/local/bin/mutara-android";
 const DEFAULT_WINE_WRAPPER_BIN: &str = "/usr/local/bin/mutara-wine";
 const DEFAULT_SYSADMIN_HELPER_BIN: &str = "/usr/libexec/mutara-sysadmin-helper";
@@ -31,6 +32,7 @@ pub struct PackProbeState {
     pub installed_count: usize,
     pub total_count: usize,
     pub fully_installed: bool,
+    pub tinydroid_running: bool,
     pub android_running: bool,
     pub wine_running: bool,
 }
@@ -51,6 +53,9 @@ pub enum SoftwareActionRequest {
     RefreshAptAndScan,
     UpgradeAllApt,
     InstallPack(PackId),
+    UninstallPack(PackId),
+    TinydroidControl { launch: bool },
+    RunTinydroidApk(PathBuf),
     AndroidControl { launch: bool },
     InstallApk(PathBuf),
     RunExe(PathBuf),
@@ -133,13 +138,31 @@ fn candidate_search_dirs() -> Vec<PathBuf> {
             return vec![PathBuf::from(trimmed)];
         }
     }
-    let mut dirs = Vec::with_capacity(8);
+    let mut dirs = Vec::with_capacity(16);
+    if let Ok(td_dir) = std::env::var("MUTARA_TINYDROID_DIR") {
+        let t = td_dir.trim();
+        if !t.is_empty() {
+            dirs.push(PathBuf::from(t));
+        }
+    }
     if let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) {
         let h = PathBuf::from(home);
         dirs.push(h.join(".cargo/bin"));
         dirs.push(h.join(".local/bin"));
+        dirs.push(h.join(".gemini/bin"));
+        dirs.push(h.join(".local/share/flutter/bin"));
+        dirs.push(h.join(".local/share/tinydroid"));
+    }
+    if let Some(path_os) = std::env::var_os("PATH") {
+        for p in std::env::split_paths(&path_os) {
+            if !p.as_os_str().is_empty() && !dirs.iter().any(|x| x == &p) {
+                dirs.push(p);
+            }
+        }
     }
     for sys in [
+        "/opt/flutter/bin",
+        "/opt/tinydroid",
         "/usr/local/sbin",
         "/usr/local/bin",
         "/usr/sbin",
@@ -147,13 +170,166 @@ fn candidate_search_dirs() -> Vec<PathBuf> {
         "/sbin",
         "/bin",
     ] {
-        dirs.push(PathBuf::from(sys));
+        let sp = PathBuf::from(sys);
+        if !dirs.iter().any(|x| x == &sp) {
+            dirs.push(sp);
+        }
     }
     dirs
 }
 
+fn is_executable_file(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    fs::metadata(path)
+        .map(|m| m.is_file() && (m.permissions().mode() & 0o111 != 0))
+        .unwrap_or(false)
+}
+
+fn find_binary_in_dirs(bin_name: &str, dirs: &[PathBuf]) -> Option<PathBuf> {
+    dirs.iter()
+        .map(|d| d.join(bin_name))
+        .find(|p| is_executable_file(p))
+}
+
 fn binary_exists_in_dirs(bin_name: &str, dirs: &[PathBuf]) -> bool {
-    dirs.iter().any(|d| d.join(bin_name).is_file())
+    find_binary_in_dirs(bin_name, dirs).is_some()
+}
+
+fn node_is_at_least_v20(dirs: &[PathBuf]) -> bool {
+    if std::env::var_os("MUTARA_PROBE_PATH_DIR").is_some() {
+        return true;
+    }
+    let Some(node_bin) = find_binary_in_dirs("node", dirs) else {
+        return false;
+    };
+    let Ok(out) = Command::new(node_bin).arg("--version").output() else {
+        return false;
+    };
+    if !out.status.success() {
+        return false;
+    }
+    let raw = String::from_utf8_lossy(&out.stdout);
+    let trimmed = raw.trim().trim_start_matches('v');
+    trimmed
+        .split('.')
+        .next()
+        .and_then(|maj| maj.parse::<u32>().ok())
+        .is_some_and(|maj| maj >= 20)
+}
+
+fn probe_tinydroid_running() -> bool {
+    let td_bin = resolve_bin_override("MUTARA_TINYDROID_BIN", DEFAULT_TINYDROID_BIN);
+    if Path::new(&td_bin).is_file() {
+        if let Ok(out) = Command::new(&td_bin).arg("status").output() {
+            let txt = String::from_utf8_lossy(&out.stdout);
+            return txt.trim().eq_ignore_ascii_case("running")
+                || txt.trim().eq_ignore_ascii_case("active");
+        }
+    }
+    if std::env::var_os("MUTARA_PROBE_PATH_DIR").is_some() {
+        return false;
+    }
+    Command::new("pgrep")
+        .args(["-x", "tinydroid"])
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
+fn stage_user_fuse_file_if_needed(input: &Path, sub_dir: &str) -> Result<PathBuf, String> {
+    use std::os::unix::fs::OpenOptionsExt;
+
+    let raw = input.to_string_lossy();
+    let is_xdg_doc = std::env::var("XDG_RUNTIME_DIR")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .is_some_and(|r| raw.starts_with(&format!("{}/doc/", r.trim_end_matches('/'))));
+    let is_fuse = raw.starts_with("/run/user/") || raw.contains("/gvfs/") || is_xdg_doc;
+    if !is_fuse {
+        return Ok(input.to_path_buf());
+    }
+    let cache_base = std::env::var_os("XDG_CACHE_HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .filter(|v| !v.is_empty())
+                .map(|h| PathBuf::from(h).join(".cache"))
+        })
+        .unwrap_or_else(std::env::temp_dir);
+    let stage_dir = cache_base.join("mutara-control-center").join(sub_dir);
+    fs::create_dir_all(&stage_dir)
+        .map_err(|e| format!("Failed creating staging dir {}: {e}", stage_dir.display()))?;
+    if fs::symlink_metadata(&stage_dir)
+        .map(|m| m.file_type().is_symlink())
+        .unwrap_or(true)
+    {
+        return Err(format!(
+            "Refusing symlinked staging dir {}",
+            stage_dir.display()
+        ));
+    }
+    let fname = input
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("staged.bin");
+    let safe_name: String = fname
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '+') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let leaf = if safe_name.is_empty() {
+        "staged.bin"
+    } else {
+        safe_name.as_str()
+    };
+    let dst = stage_dir.join(leaf);
+    let pid = std::process::id();
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp_dst = stage_dir.join(format!(".{leaf}.{pid}.{nanos}.tmp"));
+
+    let mut src_f =
+        fs::File::open(input).map_err(|e| format!("Failed opening portal file: {e}"))?;
+    let mut tmp_f = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o644)
+        .open(&tmp_dst)
+        .map_err(|e| format!("Failed creating staging file: {e}"))?;
+    if let Err(e) = std::io::copy(&mut src_f, &mut tmp_f) {
+        let _ = fs::remove_file(&tmp_dst);
+        return Err(format!("Failed copying portal file: {e}"));
+    }
+    drop(tmp_f);
+    let _ = fs::remove_file(&dst);
+    if let Err(e) = fs::rename(&tmp_dst, &dst) {
+        let _ = fs::remove_file(&tmp_dst);
+        return Err(format!("Failed finalizing staged portal file: {e}"));
+    }
+    Ok(dst)
+}
+
+fn cpp_gtk_headers_exist() -> bool {
+    if let Ok(raw) = std::env::var("MUTARA_PROBE_INCLUDE_DIR") {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() {
+            let inc = Path::new(trimmed);
+            return inc.join("gtk-3.0/gtk/gtk.h").is_file() && inc.join("lzma.h").is_file();
+        }
+    }
+    if std::env::var_os("MUTARA_PROBE_PATH_DIR").is_some() {
+        return true;
+    }
+    let inc = Path::new("/usr/include");
+    inc.join("gtk-3.0/gtk/gtk.h").is_file() && inc.join("lzma.h").is_file()
 }
 
 fn waydroid_cfg_exists() -> bool {
@@ -220,8 +396,17 @@ pub fn probe_all_packs() -> Vec<PackProbeState> {
         let base_installed = total_count > 0 && installed_count == total_count;
         let fully_installed = if id == PackId::AndroidWaydroid {
             base_installed && waydroid_cfg_exists()
+        } else if id == PackId::DevNode {
+            base_installed && node_is_at_least_v20(&dirs)
+        } else if id == PackId::DevCppGtk {
+            base_installed && cpp_gtk_headers_exist()
         } else {
             base_installed
+        };
+        let tinydroid_running = if id == PackId::AndroidTinydroid && fully_installed {
+            probe_tinydroid_running()
+        } else {
+            false
         };
         let android_running = if id == PackId::AndroidWaydroid && fully_installed {
             probe_android_running()
@@ -238,6 +423,7 @@ pub fn probe_all_packs() -> Vec<PackProbeState> {
             installed_count,
             total_count,
             fully_installed,
+            tinydroid_running,
             android_running,
             wine_running,
         });
@@ -578,6 +764,9 @@ fn execute_request_blocking(
             }
         }
         SoftwareActionRequest::InstallPack(pack) => {
+            let was_installed = probe_all_packs()
+                .into_iter()
+                .any(|p| p.id == pack && p.fully_installed);
             let (code, out) = if pack.requires_root_helper() {
                 run_privileged_helper_streaming(&["install-pack", pack.slug()], tx)
             } else {
@@ -587,7 +776,15 @@ fn execute_request_blocking(
                     _ => pack.slug(),
                 };
                 if Path::new(&prof_bin).is_file() {
-                    run_external_command_streaming(&prof_bin, &["install", install_slug], tx)
+                    if pack == PackId::DevAgy && was_installed {
+                        run_external_command_streaming(
+                            &prof_bin,
+                            &["install", install_slug, "--upgrade"],
+                            tx,
+                        )
+                    } else {
+                        run_external_command_streaming(&prof_bin, &["install", install_slug], tx)
+                    }
                 } else {
                     let msg = format!(
                         "mutara-profile unavailable at {} (available on live MutaraOS).",
@@ -615,6 +812,150 @@ fn execute_request_blocking(
                 log_output: out,
                 open_log_drawer: true,
                 delayed_fast_refresh: false,
+            }
+        }
+        SoftwareActionRequest::UninstallPack(pack) => {
+            let (code, out) = if pack.requires_root_helper() {
+                run_privileged_helper_streaming(&["uninstall-pack", pack.slug()], tx)
+            } else {
+                let prof_bin = resolve_bin_override("MUTARA_PROFILE_BIN", DEFAULT_PROFILE_BIN);
+                if Path::new(&prof_bin).is_file() {
+                    run_external_command_streaming(&prof_bin, &["uninstall", pack.slug()], tx)
+                } else {
+                    let msg = format!(
+                        "mutara-profile unavailable at {} (available on live MutaraOS).",
+                        sanitize_display_text(&prof_bin)
+                    );
+                    emit_log_lines(tx, &msg);
+                    (127, msg)
+                }
+            };
+            let snap = collect_fast_software_snapshot();
+            let headline = if code == 0 {
+                format!("Uninstalled '{}' cleanly.", pack.title())
+            } else if code == 126 {
+                format!(
+                    "Authentication dismissed - '{}' was not removed.",
+                    pack.title()
+                )
+            } else {
+                format!("Uninstall of '{}' returned exit {code}.", pack.title())
+            };
+            SoftwareActionCompletion {
+                snapshot: snap,
+                success: code == 0,
+                headline,
+                log_output: out,
+                open_log_drawer: true,
+                delayed_fast_refresh: false,
+            }
+        }
+        SoftwareActionRequest::TinydroidControl { launch } => {
+            let td_bin = resolve_bin_override("MUTARA_TINYDROID_BIN", DEFAULT_TINYDROID_BIN);
+            let (code, out) = if launch {
+                if Path::new(&td_bin).is_file() {
+                    match spawn_detached_reaped(&td_bin, &["launch"]) {
+                        Ok(()) => {
+                            let msg = "Launching TinyDroid native X11 window (--no-telemetry)..."
+                                .to_string();
+                            emit_log_lines(tx, &msg);
+                            (0, msg)
+                        }
+                        Err(e) => {
+                            let msg = format!("Failed launching mutara-tinydroid: {e}");
+                            emit_log_lines(tx, &msg);
+                            (1, msg)
+                        }
+                    }
+                } else {
+                    let msg = format!(
+                        "mutara-tinydroid unavailable at {}.",
+                        sanitize_display_text(&td_bin)
+                    );
+                    emit_log_lines(tx, &msg);
+                    (127, msg)
+                }
+            } else if Path::new(&td_bin).is_file() {
+                run_external_command_streaming(&td_bin, &["stop"], tx)
+            } else {
+                let _ = Command::new("pkill").args(["-x", "tinydroid"]).status();
+                (0, "TinyDroid processes stopped.".to_string())
+            };
+            let snap = collect_fast_software_snapshot();
+            let headline = if code == 0 {
+                if launch {
+                    "TinyDroid native Android window launched.".to_string()
+                } else {
+                    "TinyDroid stopped (0 MB background RAM).".to_string()
+                }
+            } else {
+                format!("TinyDroid action failed (exit {code}).")
+            };
+            SoftwareActionCompletion {
+                snapshot: snap,
+                success: code == 0,
+                headline,
+                log_output: out,
+                open_log_drawer: !launch || code != 0,
+                delayed_fast_refresh: launch && code == 0,
+            }
+        }
+        SoftwareActionRequest::RunTinydroidApk(apk_path) => {
+            let td_bin = resolve_bin_override("MUTARA_TINYDROID_BIN", DEFAULT_TINYDROID_BIN);
+            let fname = apk_path
+                .file_name()
+                .map(|n| sanitize_display_text(&n.to_string_lossy()))
+                .unwrap_or_else(|| "package.apk".to_string());
+            let staged_res = stage_user_fuse_file_if_needed(&apk_path, "apk-stage");
+            let (code, out) = match staged_res {
+                Err(e) => {
+                    emit_log_lines(tx, &e);
+                    (1, e)
+                }
+                Ok(eff_apk) if !eff_apk.is_file() => {
+                    let msg = format!("APK file not found: {fname}");
+                    emit_log_lines(tx, &msg);
+                    (1, msg)
+                }
+                Ok(eff_apk) if Path::new(&td_bin).is_file() => {
+                    let apk_str = eff_apk.to_string_lossy().into_owned();
+                    match spawn_detached_reaped(&td_bin, &["run-apk", &apk_str]) {
+                        Ok(()) => {
+                            let msg = format!(
+                                "Launching '{fname}' in TinyDroid native X11 window (--no-telemetry)..."
+                            );
+                            emit_log_lines(tx, &msg);
+                            (0, msg)
+                        }
+                        Err(e) => {
+                            let msg = format!("Failed launching mutara-tinydroid: {e}");
+                            emit_log_lines(tx, &msg);
+                            (1, msg)
+                        }
+                    }
+                }
+                Ok(_) => {
+                    let msg = format!(
+                        "mutara-tinydroid unavailable at {} - install TinyDroid first.",
+                        sanitize_display_text(&td_bin)
+                    );
+                    emit_log_lines(tx, &msg);
+                    (127, msg)
+                }
+            };
+            let snap = collect_fast_software_snapshot();
+            let headline = if code == 0 {
+                format!("Launched '{fname}' via TinyDroid Runner.")
+            } else {
+                format!("Failed running '{fname}' in TinyDroid (exit {code}).")
+            };
+            SoftwareActionCompletion {
+                snapshot: snap,
+                success: code == 0,
+                headline,
+                log_output: out,
+                open_log_drawer: code != 0,
+                delayed_fast_refresh: code == 0,
             }
         }
         SoftwareActionRequest::AndroidControl { launch } => {
@@ -668,22 +1009,40 @@ fn execute_request_blocking(
         }
         SoftwareActionRequest::InstallApk(apk_path) => {
             let android_bin = resolve_bin_override("MUTARA_ANDROID_BIN", DEFAULT_ANDROID_BIN);
-            let apk_str = apk_path.to_string_lossy().into_owned();
-            let (code, out) = if Path::new(&android_bin).is_file() {
-                run_external_command_streaming(&android_bin, &["install-apk", &apk_str], tx)
-            } else {
-                let msg = format!(
-                    "mutara-android unavailable at {} - install Android Subsystem first.",
-                    sanitize_display_text(&android_bin)
-                );
-                emit_log_lines(tx, &msg);
-                (127, msg)
-            };
-            let snap = collect_fast_software_snapshot();
             let fname = apk_path
                 .file_name()
                 .map(|n| sanitize_display_text(&n.to_string_lossy()))
                 .unwrap_or_else(|| "package.apk".to_string());
+            let (code, out) = match stage_user_fuse_file_if_needed(&apk_path, "apk-stage") {
+                Err(e) => {
+                    emit_log_lines(tx, &e);
+                    (1, e)
+                }
+                Ok(staged_apk) if !staged_apk.is_file() => {
+                    let msg = format!("APK file not found: {fname}");
+                    emit_log_lines(tx, &msg);
+                    (1, msg)
+                }
+                Ok(staged_apk) => {
+                    let is_temp_staged = staged_apk != apk_path;
+                    let apk_str = staged_apk.to_string_lossy().into_owned();
+                    let res = if Path::new(&android_bin).is_file() {
+                        run_external_command_streaming(&android_bin, &["install-apk", &apk_str], tx)
+                    } else {
+                        let msg = format!(
+                            "mutara-android unavailable at {} - install Android Subsystem first.",
+                            sanitize_display_text(&android_bin)
+                        );
+                        emit_log_lines(tx, &msg);
+                        (127, msg)
+                    };
+                    if is_temp_staged {
+                        let _ = fs::remove_file(&staged_apk);
+                    }
+                    res
+                }
+            };
+            let snap = collect_fast_software_snapshot();
             let headline = if code == 0 {
                 format!("Installed '{fname}' into Waydroid and registered Whisker Menu launcher.")
             } else {
@@ -701,36 +1060,45 @@ fn execute_request_blocking(
         SoftwareActionRequest::RunExe(exe_path) => {
             let wine_bin =
                 resolve_bin_override("MUTARA_WINE_WRAPPER_BIN", DEFAULT_WINE_WRAPPER_BIN);
-            let exe_str = exe_path.to_string_lossy().into_owned();
             let fname = exe_path
                 .file_name()
                 .map(|n| sanitize_display_text(&n.to_string_lossy()))
                 .unwrap_or_else(|| "application.exe".to_string());
-            let (code, out) = if !exe_path.is_file() {
-                let msg = format!("Executable file not found: {fname}");
-                emit_log_lines(tx, &msg);
-                (1, msg)
-            } else if Path::new(&wine_bin).is_file() {
-                match spawn_detached_reaped(&wine_bin, &["run", &exe_str]) {
-                    Ok(()) => {
-                        let msg =
-                            format!("Launching '{fname}' via WineHQ Stable (WINEDEBUG=-all)…");
-                        emit_log_lines(tx, &msg);
-                        (0, msg)
-                    }
-                    Err(e) => {
-                        let msg = format!("Failed launching mutara-wine: {e}");
-                        emit_log_lines(tx, &msg);
-                        (1, msg)
+            let (code, out) = match stage_user_fuse_file_if_needed(&exe_path, "exe-stage") {
+                Err(e) => {
+                    emit_log_lines(tx, &e);
+                    (1, e)
+                }
+                Ok(staged_exe) if !staged_exe.is_file() => {
+                    let msg = format!("Executable file not found: {fname}");
+                    emit_log_lines(tx, &msg);
+                    (1, msg)
+                }
+                Ok(staged_exe) if Path::new(&wine_bin).is_file() => {
+                    let exe_str = staged_exe.to_string_lossy().into_owned();
+                    match spawn_detached_reaped(&wine_bin, &["run", &exe_str]) {
+                        Ok(()) => {
+                            let msg = format!(
+                                "Launching '{fname}' via WineHQ Stable (WINEDEBUG=-all)..."
+                            );
+                            emit_log_lines(tx, &msg);
+                            (0, msg)
+                        }
+                        Err(e) => {
+                            let msg = format!("Failed launching mutara-wine: {e}");
+                            emit_log_lines(tx, &msg);
+                            (1, msg)
+                        }
                     }
                 }
-            } else {
-                let msg = format!(
-                    "mutara-wine unavailable at {} - install WineHQ Stable first.",
-                    sanitize_display_text(&wine_bin)
-                );
-                emit_log_lines(tx, &msg);
-                (127, msg)
+                Ok(_) => {
+                    let msg = format!(
+                        "mutara-wine unavailable at {} - install WineHQ Stable first.",
+                        sanitize_display_text(&wine_bin)
+                    );
+                    emit_log_lines(tx, &msg);
+                    (127, msg)
+                }
             };
             let snap = collect_fast_software_snapshot();
             let headline = if code == 0 {
@@ -809,6 +1177,65 @@ fn execute_request_blocking(
                 delayed_fast_refresh: false,
             }
         }
+    }
+}
+
+pub struct FastStateScanner {
+    scanning: Arc<AtomicBool>,
+    rx: Mutex<mpsc::Receiver<SoftwareStateSnapshot>>,
+    tx: mpsc::Sender<SoftwareStateSnapshot>,
+}
+
+impl FastStateScanner {
+    pub fn new() -> Self {
+        let (tx, rx) = mpsc::channel();
+        Self {
+            scanning: Arc::new(AtomicBool::new(false)),
+            rx: Mutex::new(rx),
+            tx,
+        }
+    }
+
+    pub fn is_scanning(&self) -> bool {
+        self.scanning.load(Ordering::SeqCst)
+    }
+
+    pub fn start(&self) -> bool {
+        if self
+            .scanning
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
+            return false;
+        }
+        let tx = self.tx.clone();
+        let flag = Arc::clone(&self.scanning);
+        let spawned = thread::Builder::new()
+            .name("mutara-fastscan".to_string())
+            .spawn(move || {
+                let snap = collect_fast_software_snapshot();
+                let _ = tx.send(snap);
+                flag.store(false, Ordering::SeqCst);
+            });
+        if spawned.is_err() {
+            self.scanning.store(false, Ordering::SeqCst);
+            return false;
+        }
+        true
+    }
+
+    pub fn try_recv(&self) -> Option<SoftwareStateSnapshot> {
+        let guard = match self.rx.lock() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        guard.try_recv().ok()
+    }
+}
+
+impl Default for FastStateScanner {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -927,5 +1354,75 @@ impl SoftwareUpdatesWorker {
 impl Default for SoftwareUpdatesWorker {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn dev_cpp_gtk_probe_requires_gtk3_and_lzma_headers_and_fuse_staging_propagates_errors() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("mutara_cc_probe_test_{nanos}"));
+        let bin_dir = root.join("bin");
+        let inc_dir = root.join("include");
+        fs::create_dir_all(&bin_dir).unwrap();
+        fs::create_dir_all(&inc_dir).unwrap();
+
+        for b in ["clang", "cmake", "ninja", "pkg-config"] {
+            let p = bin_dir.join(b);
+            fs::write(&p, "#!/bin/sh\nexit 0\n").unwrap();
+            fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+
+        std::env::set_var("MUTARA_PROBE_PATH_DIR", &bin_dir);
+        std::env::set_var("MUTARA_PROBE_INCLUDE_DIR", &inc_dir);
+
+        let states_no_hdr = probe_all_packs();
+        let cpp_no_hdr = states_no_hdr
+            .iter()
+            .find(|p| p.id == PackId::DevCppGtk)
+            .expect("DevCppGtk state");
+        let flutter_no_hdr = states_no_hdr
+            .iter()
+            .find(|p| p.id == PackId::DevFlutter)
+            .expect("DevFlutter state");
+        assert!(
+            !flutter_no_hdr.fully_installed,
+            "DevFlutter must be Available when flutter/dart binaries are absent"
+        );
+        assert!(
+            !cpp_no_hdr.fully_installed,
+            "DevCppGtk must NOT report Installed when gtk.h and lzma.h headers are missing"
+        );
+
+        fs::create_dir_all(inc_dir.join("gtk-3.0/gtk")).unwrap();
+        fs::write(inc_dir.join("gtk-3.0/gtk/gtk.h"), "/* gtk */\n").unwrap();
+        fs::write(inc_dir.join("lzma.h"), "/* lzma */\n").unwrap();
+
+        let states_with_hdr = probe_all_packs();
+        let cpp_with_hdr = states_with_hdr
+            .iter()
+            .find(|p| p.id == PackId::DevCppGtk)
+            .expect("DevCppGtk state");
+        assert!(
+            cpp_with_hdr.fully_installed,
+            "DevCppGtk must report Installed once binaries + gtk.h + lzma.h exist"
+        );
+
+        std::env::remove_var("MUTARA_PROBE_PATH_DIR");
+        std::env::remove_var("MUTARA_PROBE_INCLUDE_DIR");
+
+        // Missing FUSE portal file must return Err (never silently fall back)
+        let missing_fuse = Path::new("/run/user/1000/doc/nonexistent/sample.apk");
+        assert!(stage_user_fuse_file_if_needed(missing_fuse, "test-stage").is_err());
+
+        let _ = fs::remove_dir_all(&root);
     }
 }

@@ -590,9 +590,19 @@ impl BackupRecoveryPage {
 
         workspace.append(&left_panel);
 
-        // Right Panel: Snapshot & Restore Inspector
+        // Right Panel: Snapshot & Restore Inspector (scrollable on 900x600 / 1366x768)
         let (inspector_card, inspector) = build_inspector_panel();
-        workspace.append(&inspector_card);
+        let inspector_scroll = gtk4::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk4::PolicyType::Never)
+            .vscrollbar_policy(gtk4::PolicyType::Automatic)
+            .propagate_natural_width(false)
+            .propagate_natural_height(false)
+            .width_request(296)
+            .hexpand(false)
+            .vexpand(true)
+            .child(&inspector_card)
+            .build();
+        workspace.append(&inspector_scroll);
         root.append(&workspace);
 
         let inner = Rc::new(BackupRecoveryInner {
@@ -1731,7 +1741,7 @@ fn build_inspector_panel() -> (gtk4::Box, InspectorWidgets) {
     let card = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
     card.add_css_class("surface-card");
     card.add_css_class("sm-inspector-card");
-    card.set_size_request(356, -1);
+    card.set_size_request(290, -1);
     card.set_vexpand(true);
 
     let sec = gtk4::Label::new(Some("SNAPSHOT & RESTORE INSPECTOR"));

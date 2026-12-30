@@ -2146,11 +2146,38 @@ fn register_tuner_receiver(
 }
 
 fn refresh_storage_volumes_once(storage_page: &Rc<RefCell<Option<StorageAnalyzerPage>>>) {
-    let vols = collect_mounted_volumes();
-    let hms = current_time_hms();
-    if let Some(page) = storage_page.borrow().as_ref() {
-        page.apply_volumes(vols, &hms);
+    let wk = Rc::downgrade(storage_page);
+    let (tx, rx) = std::sync::mpsc::channel();
+    let spawned = std::thread::Builder::new()
+        .name("mutara-statvfs".to_string())
+        .spawn(move || {
+            let vols = collect_mounted_volumes();
+            let hms = current_time_hms();
+            let _ = tx.send((vols, hms));
+        });
+    if spawned.is_err() {
+        let vols = collect_mounted_volumes();
+        let hms = current_time_hms();
+        if let Some(page) = storage_page.borrow().as_ref() {
+            page.apply_volumes(vols, &hms);
+        }
+        return;
     }
+    glib::timeout_add_local(Duration::from_millis(15), move || {
+        let Some(sa_rc) = wk.upgrade() else {
+            return glib::ControlFlow::Break;
+        };
+        match rx.try_recv() {
+            Ok((vols, hms)) => {
+                if let Some(page) = sa_rc.borrow().as_ref() {
+                    page.apply_volumes(vols, &hms);
+                }
+                glib::ControlFlow::Break
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => glib::ControlFlow::Break,
+        }
+    });
 }
 
 fn dispatch_pending_worker_snapshots() {

@@ -138,7 +138,7 @@ fn complete_linux_install_desktop_registration_reinstall_and_safe_uninstall_work
     );
     assert_eq!(
         parse_desktop_key(&desktop_txt, "Icon"),
-        Some("mutara-control-center")
+        Some("org.mutara.ControlCenter")
     );
     assert_eq!(parse_desktop_key(&desktop_txt, "Terminal"), Some("false"));
     assert_eq!(
@@ -249,7 +249,7 @@ info = gio.g_desktop_app_info_new(b"org.mutara.ControlCenter.desktop")
 assert info, "GIO g_desktop_app_info_new failed to resolve org.mutara.ControlCenter.desktop"
 assert gio.g_app_info_get_display_name(info) == b"Mutara Control Center"
 assert gio.g_app_info_should_show(info) == 1
-assert gio.g_desktop_app_info_get_string(info, b"Icon") == b"mutara-control-center"
+assert gio.g_desktop_app_info_get_string(info, b"Icon") == b"org.mutara.ControlCenter"
 assert gio.g_desktop_app_info_get_string(info, b"StartupWMClass") == b"org.mutara.ControlCenter"
 
 for query in (b"mutara", b"control", b"backup"):
@@ -285,16 +285,14 @@ assert matches == ["org.mutara.ControlCenter.desktop"], f"Duplicate launchers fo
     // 7, 8 & 9. Launch through the desktop entry Exec command under Xvfb, verify X11 WM_CLASS/title/icon & config persistence
     if Command::new("xvfb-run").arg("--help").output().is_ok() {
         let exec_cmd = parse_desktop_key(&desktop_txt, "Exec").unwrap().to_string();
-        let has_dbus_bus =
-            std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some_and(|v| !v.is_empty());
-        let can_wrap_dbus = !has_dbus_bus
-            && Command::new("dbus-run-session")
-                .arg("--version")
-                .output()
-                .is_ok();
+        let can_wrap_dbus = Command::new("dbus-run-session")
+            .arg("--version")
+            .output()
+            .is_ok();
 
         let mut launch_cmd = if can_wrap_dbus {
             let mut c = Command::new("dbus-run-session");
+            c.env_remove("DBUS_SESSION_BUS_ADDRESS");
             c.args(["--", "xvfb-run"]);
             c
         } else {
